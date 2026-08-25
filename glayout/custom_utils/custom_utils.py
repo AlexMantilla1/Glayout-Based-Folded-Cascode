@@ -1,3 +1,45 @@
+"""Placement and routing helpers for matched analog layout.
+
+This is the lowest layer of the generator. It turns a placement matrix into a
+physically placed, internally routed group of transistors, and it provides the
+supporting pieces the higher layers need: tap rings, power rails, port filtering
+and pin labelling.
+
+Placement helpers
+-----------------
+macro_two_transistor_placement_Onchip
+    Two devices across a two-dimensional matrix. Use it when the pair has to be
+    common centroid, which is the arrangement that cancels a linear process
+    gradient across the die.
+interdigitado_placement_Onchip
+    N devices across a single row, interleaved. Cheaper in area than a full
+    centroid arrangement and enough where only first-order matching is needed.
+interdigitado_cascode_placement_Onchip
+    As above, but the gates are brought out per row, which a cascode stack needs
+    because its upper and lower gates sit at different potentials.
+
+In every matrix, 0 marks a dummy site and 1, 2, 3, ... select a device. Dummies
+are not decoration: a transistor at the edge of an array etches differently from
+one with neighbours on both sides, so the outermost devices are sacrificial and
+the matched devices all see the same surroundings.
+
+Local forks
+-----------
+multiplier() and create_tapring_onchip() are forks of the glayout functions of
+the same name, not wrappers. multiplier() adds the gate_up / gate_down flags used
+to stagger the gate routing between interleaved devices, and the tap ring fork
+adds the low-Vt implant option. Upstream glayout is not used for these two.
+
+Port conventions
+----------------
+Every port is exposed in four orientations, suffixed _N, _S, _E and _W, so a
+caller asks for a prefix and picks the edge that suits its routing. Ports named
+"_T_Hor_" or "_T_Ver_" are different: they describe the real extent of a metal
+route rather than a single point, and exist so power_rails_placement can drop a
+rail onto a source strap without shorting into the routing beneath it. They are
+only emitted when a block is built with true_size enabled.
+"""
+
 from glayout import MappedPDK, sky130, gf180
 from glayout import nmos, pmos, multiplier, tapring, via_stack, via_array
 from glayout.primitives.fet import __gen_fingers_macro
@@ -99,7 +141,9 @@ def macro_two_transistor_placement_Onchip(
             if transistor == 2:
                 enable_B = True
                 break
-    # Add dummys to array (matriz)
+    # Wrap the matrix in a ring of dummy sites. The devices that end up on
+    # the outside etch differently from those with neighbours on every side,
+    # so the ring is sacrificial and keeps the matched devices identical.
     if with_dummy:
         len_matriz_with_dumys = len(matriz[0]) + 2
         for row in matriz:
@@ -136,6 +180,10 @@ def macro_two_transistor_placement_Onchip(
         )
     # Insert modifications for device A
     kwargs["routing"] = True
+    # Device A and device B get different gate and source/drain extensions on
+    # purpose. Interleaved devices sit side by side, so if both routed their
+    # gates at the same height the two nets would collide; staggering the
+    # extension by one track lets A and B pass each other cleanly.
     devA_gate_extension = (
         abs(pdk.get_grule("met2")["min_separation"] + devDT.ports["gate_W"].width)
         if with_dummy
@@ -913,7 +961,7 @@ def macro_two_transistor_placement_Onchip(
             or buscar_e in name
             or buscar_n in name
             or buscar_s in name
-        }  # Ejemplo: solo los que tienen 'in' en su nombre
+        }
         for name, port in selected_ports.items():
             new_name = filtro + name[-1]  # Add prefix
             component.add_port(
@@ -3501,31 +3549,34 @@ def pin_label_creation(
     componente = component to which the label and pin is to be added
     signal = flag to print creation singal in the console
     """
-    # Obtengo el ancho del port en x e y
+    # Port width in x and y. The pin square is sized from the port itself so
+    # it always lands inside the metal it is meant to mark.
     x_size = componente.ports[port + "_N"].width
     y_size = componente.ports[port + "_W"].width
     label_met = layer_pin_and_label(pdk, met, "label")
     pin_met = layer_pin_and_label(pdk, met, "pin")
-    # Obtengo la posicion central del port
+    # Centre of the port, taken from the N and E edges.
     pos = [
         componente.ports[port + "_N"].center[0],
         componente.ports[port + "_E"].center[1],
     ]
-    # Calculo el centro del rectangulo con la layer del pian a agregar
+    # Lower-left corner of the pin rectangle.
     center = [pos[0] - y_size / 2, pos[1] - y_size / 2]
-    # Creo el rectangulo para pin
+    # sky130 needs an explicit pin shape on a separate purpose layer; gf180
+    # takes the text label alone, so only the label is added below.
     if pdk is sky130:
         pin_rectangle = rectangle(size=(y_size, y_size), layer=pin_met)
-        # Agrego el pin y lo centro
+        # Place the pin shape and align it to the port centre.
         pin_t = componente << pin_rectangle
         pl = pin_t.bbox
         offset = -pl[0]
         pin_t.move(destination=offset)
-        # Lo ubico a la posicion final calculada
+        # Move it to the position computed above.
         pin_t.movey(center[1]).movex(center[0])
-        # Agrego los ports al componente
+        # Expose the pin shape edges as ports of the parent component.
         componente.add_ports(pin_t.get_ports_list(), prefix=label + "_")
-    # Agrego el label segun el metal
+    # The text label is what makes an extractor treat this net as a port of
+    # the cell, so it is added on the label purpose of the routing metal.
     componente.add_label(label, position=(pos[0], pos[1]), layer=label_met)
     if signal:
         print(f"Pin {port} and label {label} created on component with metal {met}.")
@@ -3560,7 +3611,7 @@ def filtrar_puertos(
         name: port
         for name, port in all_ports.items()
         if buscar_w in name or buscar_e in name or buscar_n in name or buscar_s in name
-    }  # Ejemplo: solo los que tienen 'in' en su nombre
+    }
     for name_original, port in selected_ports.items():
         new_name = port_name + name_original[-1]  # Add prefix
         componente_filtrado.add_port(
@@ -3579,13 +3630,15 @@ def center_component_with_ports(pdk, component: Component) -> Component:
     centered = Component()
     ref = centered << component
 
-    # Calcular el desplazamiento necesario para centrar
+    # Offset that brings the component centre to the origin. Snapping to the
+    # 2x grid first keeps every derived coordinate on grid as well.
     dx, dy = pdk.snap_to_2xgrid(-component.center[0]), pdk.snap_to_2xgrid(
         -component.center[1]
     )
-    ref.move((dx, dy))  # Mueve la referencia al centro
+    ref.move((dx, dy))
 
-    # Transformar y añadir los puertos
+    # Ports do not follow the reference, so each one is copied across with the
+    # same offset applied.
     for port in component.get_ports_list():
         new_port = port.copy()
         new_port.center = (port.center[0] + dx, port.center[1] + dy)
@@ -3673,6 +3726,11 @@ def power_rails_placement(
 
     separation = W
 
+    # Solve for the largest number of rails that still fits: with n rails the
+    # gap between them is (L - (2n+1)W) / 2n, and the loop stops one step
+    # before that gap falls below the minimum spacing for the metal in use.
+    # The rail count therefore follows the cell size instead of being fixed,
+    # which is what lets the same generator serve designs of different area.
     n = 1
     while True:
         s_n = (L - (2 * n + 1) * W) / (2 * n)
@@ -3688,7 +3746,8 @@ def power_rails_placement(
     carril = list()
     rail_list = list()
     prefix_list = list()
-    # Espacio disponible de cada rail
+    # Ports still free on each rail, tracked so that several routes can share
+    # one rail without landing on top of each other.
     Available_space = dict()
     if specific_rail is not None:
         Available_space = {item[0]: [] for item in specific_rail}

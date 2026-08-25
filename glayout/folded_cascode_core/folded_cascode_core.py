@@ -1,3 +1,20 @@
+"""Amplifier core generator for the folded-cascode OTA.
+
+Assembles three blocks from folded_cascode_core_blocks:
+
+    place_par_bias()    input differential pair with its tail current source
+    place_bi_current()  folded current-source branch
+    place_cascode()     cascode branch
+
+OTA_Core() places the three, routes between them, and -- when asked -- adds the
+power mesh, the PR boundary and the pin labels. generator_core() is the entry
+point and takes either a design number or a configuration dictionary.
+
+All three sub-blocks are built with true_size enabled, so they export the real
+extent of their supply metal rather than a nominal point; power_rails_placement
+needs that to land a rail without shorting into the routing underneath.
+"""
+
 from glayout import MappedPDK, sky130, gf180
 from glayout import nmos, pmos, multiplier, tapring, via_stack, via_array
 
@@ -41,18 +58,20 @@ from folded_cascode_core_blocks import (mirror, Cascode, current_source, transis
 from custom_utils import filtrar_puertos, pin_label_creation, interdigitado_placement_Onchip, macro_two_transistor_placement_Onchip 
 from custom_utils import center_component_with_ports
 from custom_utils import Boundary_layer, power_rails_placement
+from designs_data import get_design
 
 
-def place_cascode(pdk: MappedPDK, true_size: int = 0) -> Component:
+def place_cascode(pdk: MappedPDK, cascode_info: dict, true_size: int = 0) -> Component:
     place_cascode = Component()
 
     # Use of second order primitive
     # We define the parameters of our primitive
 
-    m1 = {'type':'pfet', 'name':'M3_M4', 'width':2.00, 'length':1.00, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'width_route_mult':1, 'lvt':True}
-    m2 = {'type':'pfet', 'name':'M5_M6', 'width':2.00, 'length':1.00, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'width_route_mult':1, 'lvt':True}
+    # Device sizes and placement matrix for this block, taken from the
+    # selected design (see designs_data.get_data_designN()).
+    devices_info = cascode_info["devices"]
+    array = cascode_info["array"]
 
-    array = [[[2,1],[1,2]], [[1,2]]]
     
     casc_dum_down = (len(array[0][0])+2) * 2 + 2*len(array[0])
     casc_dum_up = (len(array[1][0])+2) * 2 + 2*len(array[1])
@@ -60,7 +79,6 @@ def place_cascode(pdk: MappedPDK, true_size: int = 0) -> Component:
     print(f'Casc dum up = {casc_dum_up}')
     print(f'Casc dum down = {casc_dum_down}')
 
-    devices_info = [m1,m2]
 
     # We call the cascode primitive 
     Cascode_call = Cascode(pdk,devices_info,array, 0, true_size) #No pin, yes true size
@@ -94,17 +112,16 @@ def place_cascode(pdk: MappedPDK, true_size: int = 0) -> Component:
         filtrar_puertos(place_cascode_centered, component, 'CASC_VS2_T_Ver_L_', 'VS2_T_Ver_L_')     #Source voltage from current mirror (Right Transistor)
     return component
 
-def place_bi_current(pdk: MappedPDK, true_size: int = 0) -> Component:
+def place_bi_current(pdk: MappedPDK, bi_current_info: dict, true_size: int = 0) -> Component:
     place_bi_current = Component()
 
     # Use of second order primitive
     
-    m1 = {'type':'nfet', 'name':'M9_M10', 'width':2.00, 'length':2.00, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'width_route_mult':1, 'lvt':False}
-    m2 = {'type':'nfet', 'name':'M7_M8', 'width':2.00, 'length':2.00, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'width_route_mult':1, 'lvt':False}
-    #m1 son los que van a vss
-    array = array = [[[1,2],[2,1]],
-                     [[1,2],[2,1]]
-                      ]
+    # Device sizes and placement matrix for this block, taken from the
+    # selected design (see designs_data.get_data_designN()).
+    devices_info = bi_current_info["devices"]
+    array = bi_current_info["array"]
+    # m1 is the lower pair, the one whose sources go to VSS.
 
     bi_cur_dum_down = (len(array[0][0])+2) * 2 + 2*len(array[0])
     bi_cur_dum_up = (len(array[1][0])+2) * 2 + 2*len(array[1])
@@ -113,7 +130,6 @@ def place_bi_current(pdk: MappedPDK, true_size: int = 0) -> Component:
     print(f'bi_cur_dum_down = {bi_cur_dum_down}')
 
 
-    devices_info = [m1,m2]
 
     # We call the Bi_current primitive 
     Bi_current_call, size_cs1, size_cs2 = Bi_current_source(pdk,devices_info,array, 0, 1)
@@ -167,22 +183,17 @@ def place_bi_current(pdk: MappedPDK, true_size: int = 0) -> Component:
         filtrar_puertos(place_bi_current_centered, component, 'BIC_VS2_T_Ver_L_', 'VS2_T_Ver_L_')
     return component, size_cs1, size_cs2
 
-def place_par_bias(pdk: MappedPDK, true_size: int = 0) -> Component:
+def place_par_bias(pdk: MappedPDK, par_bias_info: dict, true_size: int = 0) -> Component:
     place_par_bias = Component()
 
     # Use of second order primitive
 
-    m1 = {'type':'nfet', 'name':'M1_M2', 'width':2.00, 'length':4.00, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'width_route_mult':1, 'lvt':False}
-    m2 = {'type':'nfet', 'name':'M11', 'width':2.00, 'length':2.00, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'width_route_mult':1, 'lvt':False}
+    # Device sizes and placement matrix for this block, taken from the
+    # selected design (see designs_data.get_data_designN()).
+    devices_info = par_bias_info["devices"]
+    array = par_bias_info["array"]
 
     #Par bias
-    array = [[
-   	         [1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1],
-             [2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2],
-             [1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1]
-             ]
-            ,[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
-              ]] #
 
     par = (len(array[0][0])+2) * 2 + 2*len(array[0])
     bias = (len(array[1][0])+2) * 2 + 2*len(array[1])
@@ -190,7 +201,6 @@ def place_par_bias(pdk: MappedPDK, true_size: int = 0) -> Component:
     print(f'Par = {par}')
     print(f'Bias = {bias}')
 
-    devices_info = [m1,m2]
 
     # We call the Bi_current primitive 
     Par_bias_call, size_P1, size_T1 = Pair_bias(pdk,devices_info,array, 0, true_size)
@@ -242,12 +252,29 @@ def place_par_bias(pdk: MappedPDK, true_size: int = 0) -> Component:
 
     return component, devices_info
 
-def OTA_Core(pdk: MappedPDK) -> Component:
+def OTA_Core(pdk: MappedPDK, core_info: dict, with_rails: bool = True,
+             with_boundary: bool = True, with_labels: bool = True) -> Component:
+    """Assemble the amplifier core: cascode, folded current source and input pair.
+
+    core_info     Section "core" of a designs_data entry.
+    with_rails    Place the VDD/VSS power mesh over the assembled core. Disable
+                  it when the core is instantiated inside the full OTA, where the
+                  parent spans its own rails across bias and core together, and
+                  for rail-free snapshots of the placement.
+    with_boundary Draw the PR boundary rectangle (layer 0/0 in gf180mcuD).
+    with_labels   Emit pin labels for the external nets. Disable it when the
+                  core is embedded: the parent labels the same nets, and two
+                  labels on one net confuse LVS.
+
+    Returns the core component and the list of supply ports that still need to
+    be connected: the rail ports when the mesh was placed here, otherwise the
+    raw source taps of the sub-blocks for the parent to route.
+    """
     OTA_core = Component()
 
-    BI1, size_c1, size_c2 = place_bi_current(pdk, 1)
-    CAS1= place_cascode(pdk, 1)
-    PB1, type_par = place_par_bias(pdk, 1)
+    BI1, size_c1, size_c2 = place_bi_current(pdk, core_info["bi_current"], 1)
+    CAS1 = place_cascode(pdk, core_info["cascode"], 1)
+    PB1, type_par = place_par_bias(pdk, core_info["par_bias"], 1)
 
     TOP_BI1 = OTA_core << BI1
     TOP_CAS1 = OTA_core << CAS1
@@ -392,41 +419,50 @@ def OTA_Core(pdk: MappedPDK) -> Component:
     #Centered and boundary
     OTA_core_centered = center_component_with_ports(pdk, OTA_core_centered)
 
-    boundary = Boundary_layer(pdk, OTA_core_centered)
-    
-    #Rails
+    if with_boundary:
+        Boundary_layer(pdk, OTA_core_centered)
 
-    route_list=[['PB_T_VS_T_Ver_L_', 'VSS'], ['PB_T_VS_T_Ver_R_', 'VSS'], ['BI_VS1_T_Ver_L_', 'VSS'], ['BI_VS1_T_Ver_R_', 'VSS'],  ['BI_VS2_T_Ver_L_', 'VSS'], ['BI_VS2_T_Ver_R_', 'VSS'],
-                 ['CAS_VS1_T_Ver_L_', 'VDD'], ['CAS_VS1_T_Ver_R_', 'VDD'], ['CAS_VS2_T_Ver_L_', 'VDD'], ['CAS_VS2_T_Ver_R_', 'VDD']]
-    
-    power_rails_placement(pdk=pdk, 
-                          component=OTA_core_centered, 
-                          width=1, 
-                         alignment=0, 
-                          route_list=route_list)
-    
-    route_list = []
-    ports_VDD = [name for name in OTA_core_centered.ports if 'VDD' in name and 'W' in name]
-    ports_VSS = [name for name in OTA_core_centered.ports if 'VSS' in name and 'W' in name]
-    for i in range(len(ports_VDD)):
-        route = []
-        route.append(ports_VDD[i][0:-1])
-        route.append('VDD')
-        route_list.append(route)
-    
-    for i in range(len(ports_VSS)):
-        route = []
-        route.append(ports_VSS[i][0:-1])
-        route.append('VSS')
-        route_list.append(route)
-    
-    power_rails_placement(pdk = pdk,
-                          component = OTA_core_centered,
-                          width = 1,
-                          alignment = 1,    #0 vertical
-                          route_list = route_list,
-                          label = False,
-                          ports = False)
+    # Supply taps exported by the three sub-blocks. These "_T_Ver_" ports are
+    # produced by the placement helpers when true_size is enabled: they carry the
+    # real extent of the source metal, which power_rails_placement needs in order
+    # to drop a rail without shorting into the routing underneath.
+    route_list = [
+        ["PB_T_VS_T_Ver_L_", "VSS"], ["PB_T_VS_T_Ver_R_", "VSS"],
+        ["BI_VS1_T_Ver_L_", "VSS"], ["BI_VS1_T_Ver_R_", "VSS"],
+        ["BI_VS2_T_Ver_L_", "VSS"], ["BI_VS2_T_Ver_R_", "VSS"],
+        ["CAS_VS1_T_Ver_L_", "VDD"], ["CAS_VS1_T_Ver_R_", "VDD"],
+        ["CAS_VS2_T_Ver_L_", "VDD"], ["CAS_VS2_T_Ver_R_", "VDD"],
+    ]
+
+    if with_rails:
+        # Horizontal distribution in met4. The helper derives how many rails fit
+        # across the cell and ties each port above to the nearest one.
+        power_rails_placement(
+            pdk=pdk,
+            component=OTA_core_centered,
+            width=1,
+            alignment=0,
+            route_list=route_list,
+        )
+
+        # Vertical distribution in met5, stitched onto the met4 rails just placed.
+        # route_list is rebuilt from the VDD/VSS ports the horizontal pass created
+        # so that both directions form a mesh. VDD entries are kept ahead of VSS
+        # ones because power_rails_placement assigns rails in list order.
+        ports_VDD = [n for n in OTA_core_centered.ports if "VDD" in n and "W" in n]
+        ports_VSS = [n for n in OTA_core_centered.ports if "VSS" in n and "W" in n]
+        route_list = [[name[:-1], "VDD"] for name in ports_VDD]
+        route_list += [[name[:-1], "VSS"] for name in ports_VSS]
+
+        power_rails_placement(
+            pdk=pdk,
+            component=OTA_core_centered,
+            width=1,
+            alignment=1,
+            route_list=route_list,
+            label=False,
+            ports=False,
+        )
 
     #Save ports
     component = Component()
@@ -443,26 +479,81 @@ def OTA_Core(pdk: MappedPDK) -> Component:
     for route in route_list:
         filtrar_puertos(OTA_core_centered, component, route[0])
 
-    pin_label_creation(pdk, 'P_V+','V+','met2',component)
-    pin_label_creation(pdk, 'P_V-','V-','met2',component)
-    pin_label_creation(pdk, 'P_VbiasN1','VbiasN1','met2',component)
-    pin_label_creation(pdk, 'P_Vout','Vout','met2',component)
-    #pin_label_creation(pdk, 'P_VbiasP1','VbiasP1','met2',component, True)
-    pin_label_creation(pdk, 'P_VbiasP2','VbiasP2','met2',component)
-    pin_label_creation(pdk, 'P_VbiasN2','VbiasN2','met2',component)
-    pin_label_creation(pdk, 'P_Vcomn', 'Vcomn', 'met2',component)
+    if with_labels:
+        # VbiasP1 is deliberately left unlabelled: it is an internal node of
+        # the cascode branch and is not brought out of the core.
+        pin_label_creation(pdk, 'P_V+', 'V+', 'met2', component)
+        pin_label_creation(pdk, 'P_V-', 'V-', 'met2', component)
+        pin_label_creation(pdk, 'P_VbiasN1', 'VbiasN1', 'met2', component)
+        pin_label_creation(pdk, 'P_Vout', 'Vout', 'met2', component)
+        pin_label_creation(pdk, 'P_VbiasP2', 'VbiasP2', 'met2', component)
+        pin_label_creation(pdk, 'P_VbiasN2', 'VbiasN2', 'met2', component)
+        pin_label_creation(pdk, 'P_Vcomn', 'Vcomn', 'met2', component)
 
     return component_snap_to_grid(component), route_list
 
-def generator_core():
-    Test, route_list = OTA_Core(gf180)
-    Test.name = "error_amplifier_N_input_core"
-    Test.write_gds("error_amplifier_N_input_core_pcells.gds")
-    Test.show()
-    #ports_name = [name for name in Test.ports if '_' not in name]
-    #print(ports_name)
-    return Test, route_list
+def generator_core(core_info=None, design=3, name=None, with_rails=True,
+                   with_boundary=True, with_labels=True, write_gds=False,
+                   show=False):
+    """Generate the amplifier core for one design variant.
+
+    core_info     Section "core" of a designs_data entry. When omitted, the
+                  configuration of `design` is loaded instead.
+    design        Design variant (1..4); used only when core_info is None.
+    name          Cell name and GDS file stem. Left as None, the component keeps
+                  the name gdsfactory derived for it, which is what the full OTA
+                  relies on when it embeds this core.
+    with_rails    Place the VDD/VSS power mesh over the core.
+    with_boundary Draw the PR boundary rectangle.
+    with_labels   Emit pin labels for the external nets.
+    write_gds     Write <name>_pcells.gds into the current directory.
+    show          Open the result in KLayout.
+
+    Returns the component and the list of supply ports left to connect.
+    """
+    if core_info is None:
+        core_info = get_design(design)["core"]
+
+    core, route_list = OTA_Core(
+        gf180, core_info, with_rails=with_rails, with_boundary=with_boundary,
+        with_labels=with_labels,
+    )
+    if name:
+        core.name = name
+    if write_gds:
+        core.write_gds((name or "error_amplifier_N_input_core") + "_pcells.gds")
+    if show:
+        core.show()
+    return core, route_list
+
 
 if __name__ == "__main__":
-    # If called directly call main function
-    generator_core()
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Generate the folded-cascode OTA core for one design variant."
+    )
+    parser.add_argument("-d", "--design", type=int, default=3, choices=(1, 2, 3, 4),
+                        help="design variant to generate (default: 3)")
+    parser.add_argument("-o", "--name", default=None,
+                        help="cell name and GDS file stem")
+    parser.add_argument("--no-rails", action="store_true",
+                        help="skip the power mesh; gives an unobstructed view of the "
+                             "device placement, which is what the documentation "
+                             "snapshots use")
+    parser.add_argument("--no-boundary", action="store_true",
+                        help="skip the PR boundary rectangle")
+    parser.add_argument("--show", action="store_true",
+                        help="open the result in KLayout (requires the klive plugin)")
+    args = parser.parse_args()
+
+    cell_name = args.name or ("error_amplifier_N_input_core_v%d" % args.design)
+    generator_core(
+        design=args.design,
+        name=cell_name,
+        with_rails=not args.no_rails,
+        with_boundary=not args.no_boundary,
+        write_gds=True,
+        show=args.show,
+    )
+    print("wrote %s_pcells.gds (design %d)" % (cell_name, args.design))
