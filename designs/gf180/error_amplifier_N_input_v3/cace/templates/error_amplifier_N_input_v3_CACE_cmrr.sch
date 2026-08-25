@@ -115,4 +115,4 @@ echo $&Acm > CACE\{simpath\}/CACE\{filename\}_CACE\{N\}.data
 
 .endc
 "}
-C {xschem/error_amplifier_N_input_v3.sym} 780 -350 0 0 {name=x1}
+C {error_amplifier_N_input_v3.sym} 780 -350 0 0 {name=x1}

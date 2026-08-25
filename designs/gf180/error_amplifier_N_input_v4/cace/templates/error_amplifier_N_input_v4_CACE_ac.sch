@@ -151,4 +151,4 @@ C {lab_pin.sym} 830 -340 2 1 {name=p4 sig_type=std_logic lab=VDD}
 C {lab_pin.sym} 830 -320 2 1 {name=p12 sig_type=std_logic lab=VSS}
 C {noconn.sym} 890 -380 2 0 {name=l1}
 C {lab_pin.sym} 470 -150 2 1 {name=p5 sig_type=std_logic lab=Vref}
-C {xschem/error_amplifier_N_input_v4.sym} 850 -440 0 0 {name=x1}
+C {error_amplifier_N_input_v4.sym} 850 -440 0 0 {name=x1}

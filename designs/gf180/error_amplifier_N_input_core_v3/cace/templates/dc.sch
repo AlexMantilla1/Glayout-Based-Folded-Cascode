@@ -89,7 +89,7 @@ print Vout Ivdd
 echo $&Vout $&Ivdd> CACE\{simpath\}/CACE\{filename\}_CACE\{N\}.data
 .endc
 "}
-C {xschem/error_amplifier_N_input_core_v3.sym} 710 -500 0 0 {name=x1}
+C {error_amplifier_N_input_core_v3.sym} 710 -500 0 0 {name=x1}
 C {devices/code_shown.sym} 20 -850 0 0 {name=SETUP
 simulator=ngspice
 only_toplevel=false

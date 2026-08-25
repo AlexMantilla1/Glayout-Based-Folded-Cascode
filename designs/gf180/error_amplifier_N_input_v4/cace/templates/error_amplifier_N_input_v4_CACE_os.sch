@@ -99,4 +99,4 @@ C {devices/lab_wire.sym} 550 -310 0 0 {name=p2 sig_type=std_logic lab=Vn
 }
 C {devices/lab_wire.sym} 740 -310 0 0 {name=p3 sig_type=std_logic lab=Vx
 }
-C {xschem/error_amplifier_N_input_v4.sym} 760 -210 0 0 {name=x1}
+C {error_amplifier_N_input_v4.sym} 760 -210 0 0 {name=x1}

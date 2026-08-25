@@ -92,4 +92,4 @@ C {vcvs.sym} 570 -470 0 1 {name=E1 value=1}
 C {devices/gnd.sym} 570 -410 0 0 {name=l11 lab=GND}
 C {devices/lab_wire.sym} 570 -520 0 0 {name=p19 sig_type=std_logic lab=Vz}
 C {lab_pin.sym} 420 -350 2 1 {name=p5 sig_type=std_logic lab=Vn}
-C {xschem/error_amplifier_N_input_v1.sym} 540 -280 0 0 {name=x1}
+C {error_amplifier_N_input_v1.sym} 540 -280 0 0 {name=x1}
