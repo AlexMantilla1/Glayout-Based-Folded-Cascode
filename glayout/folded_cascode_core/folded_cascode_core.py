@@ -11,7 +11,7 @@ power mesh, the PR boundary and the pin labels. generator_core() is the entry
 point and takes either a design number or a configuration dictionary.
 
 All three sub-blocks are built with true_size enabled, so they export the real
-extent of their supply metal rather than a nominal point; power_rails_placement
+extent of their supply metal rather than a nominal point; place_power_rails
 needs that to land a rail without shorting into the routing underneath.
 """
 
@@ -55,9 +55,9 @@ import copy
 
 # Import custom functions (Matrix generator)
 from folded_cascode_core_blocks import (mirror, Cascode, current_source, transistor, diode, differential_pair, Bi_current_source, Pair_bias)
-from custom_utils import filtrar_puertos, pin_label_creation, interdigitado_placement_Onchip, macro_two_transistor_placement_Onchip 
+from custom_utils import filter_ports, create_pin_label, interdigitated_placement, common_centroid_placement 
 from custom_utils import center_component_with_ports
-from custom_utils import Boundary_layer, power_rails_placement
+from custom_utils import add_boundary_layer, place_power_rails
 from designs_data import get_design
 
 
@@ -95,21 +95,21 @@ def place_cascode(pdk: MappedPDK, cascode_info: dict, true_size: int = 0) -> Com
     component = Component()
     component << place_cascode_centered
 
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VREF_', 'VREF_') #Source voltage from current mirror P 
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VIP_', 'VIP_') #Drain voltage from current mirror P (Left Transistor)
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VIN_', 'VIN_') #Drain voltage from current mirror P (Right Transistor)
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VB1_', 'VB1_') #Gate voltage from active load P
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VB2_', 'VB2_') #Gate voltage from current mirror P 
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VD1_', 'VD1_') #Drain voltage from active load P (Left Transistor)
-    filtrar_puertos(place_cascode_centered, component, 'CASC_VOUT_', 'VOUT_') #Drain voltage from active load P (Right Transistor)
+    filter_ports(place_cascode_centered, component, 'CASC_VREF_', 'VREF_') #Source voltage from current mirror P 
+    filter_ports(place_cascode_centered, component, 'CASC_VIP_', 'VIP_') #Drain voltage from current mirror P (Left Transistor)
+    filter_ports(place_cascode_centered, component, 'CASC_VIN_', 'VIN_') #Drain voltage from current mirror P (Right Transistor)
+    filter_ports(place_cascode_centered, component, 'CASC_VB1_', 'VB1_') #Gate voltage from active load P
+    filter_ports(place_cascode_centered, component, 'CASC_VB2_', 'VB2_') #Gate voltage from current mirror P 
+    filter_ports(place_cascode_centered, component, 'CASC_VD1_', 'VD1_') #Drain voltage from active load P (Left Transistor)
+    filter_ports(place_cascode_centered, component, 'CASC_VOUT_', 'VOUT_') #Drain voltage from active load P (Right Transistor)
     if true_size == 1:
-        filtrar_puertos(place_cascode_centered, component, 'CASC_VS1_T_Hor_', 'VS1_T_Hor_')     #Source voltage from current mirror (Left Transistor)
-        filtrar_puertos(place_cascode_centered, component, 'CASC_VS2_T_Hor_', 'VS2_T_Hor_')     #Source voltage from current mirror (Right Transistor)
+        filter_ports(place_cascode_centered, component, 'CASC_VS1_T_Hor_', 'VS1_T_Hor_')     #Source voltage from current mirror (Left Transistor)
+        filter_ports(place_cascode_centered, component, 'CASC_VS2_T_Hor_', 'VS2_T_Hor_')     #Source voltage from current mirror (Right Transistor)
         #vertical
-        filtrar_puertos(place_cascode_centered, component, 'CASC_VS1_T_Ver_R_', 'VS1_T_Ver_R_')     #Source voltage from current mirror (Left Transistor)
-        filtrar_puertos(place_cascode_centered, component, 'CASC_VS1_T_Ver_L_', 'VS1_T_Ver_L_')     #Source voltage from current mirror (Left Transistor)
-        filtrar_puertos(place_cascode_centered, component, 'CASC_VS2_T_Ver_R_', 'VS2_T_Ver_R_')     #Source voltage from current mirror (Right Transistor)
-        filtrar_puertos(place_cascode_centered, component, 'CASC_VS2_T_Ver_L_', 'VS2_T_Ver_L_')     #Source voltage from current mirror (Right Transistor)
+        filter_ports(place_cascode_centered, component, 'CASC_VS1_T_Ver_R_', 'VS1_T_Ver_R_')     #Source voltage from current mirror (Left Transistor)
+        filter_ports(place_cascode_centered, component, 'CASC_VS1_T_Ver_L_', 'VS1_T_Ver_L_')     #Source voltage from current mirror (Left Transistor)
+        filter_ports(place_cascode_centered, component, 'CASC_VS2_T_Ver_R_', 'VS2_T_Ver_R_')     #Source voltage from current mirror (Right Transistor)
+        filter_ports(place_cascode_centered, component, 'CASC_VS2_T_Ver_L_', 'VS2_T_Ver_L_')     #Source voltage from current mirror (Right Transistor)
     return component
 
 def place_bi_current(pdk: MappedPDK, bi_current_info: dict, true_size: int = 0) -> Component:
@@ -165,22 +165,22 @@ def place_bi_current(pdk: MappedPDK, bi_current_info: dict, true_size: int = 0) 
     component = Component()
     component << place_bi_current_centered
 
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VOUT_', 'VOUT_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VD1_', 'VD1_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VB2_', 'VB2_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VB2R_', 'VB2R_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VCS1_D1_', 'CS1_VD1_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VB3_', 'VB3_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VREF_', 'VREF_')
-    filtrar_puertos(place_bi_current_centered, component, 'BIC_VCOMM_', 'VCOMM_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VOUT_', 'VOUT_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VD1_', 'VD1_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VB2_', 'VB2_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VB2R_', 'VB2R_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VCS1_D1_', 'CS1_VD1_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VB3_', 'VB3_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VREF_', 'VREF_')
+    filter_ports(place_bi_current_centered, component, 'BIC_VCOMM_', 'VCOMM_')
     if true_size == 1:
-        filtrar_puertos(place_bi_current_centered, component, 'BIC_VS1_T_Hor_', 'VS1_T_Hor_')
-        filtrar_puertos(place_bi_current_centered, component, 'BIC_VS2_T_Hor_', 'VS2_T_Hor_')
+        filter_ports(place_bi_current_centered, component, 'BIC_VS1_T_Hor_', 'VS1_T_Hor_')
+        filter_ports(place_bi_current_centered, component, 'BIC_VS2_T_Hor_', 'VS2_T_Hor_')
         #vertical
-        filtrar_puertos(place_bi_current_centered, component, 'BIC_VS1_T_Ver_R_', 'VS1_T_Ver_R_')
-        filtrar_puertos(place_bi_current_centered, component, 'BIC_VS1_T_Ver_L_', 'VS1_T_Ver_L_')
-        filtrar_puertos(place_bi_current_centered, component, 'BIC_VS2_T_Ver_R_', 'VS2_T_Ver_R_')
-        filtrar_puertos(place_bi_current_centered, component, 'BIC_VS2_T_Ver_L_', 'VS2_T_Ver_L_')
+        filter_ports(place_bi_current_centered, component, 'BIC_VS1_T_Ver_R_', 'VS1_T_Ver_R_')
+        filter_ports(place_bi_current_centered, component, 'BIC_VS1_T_Ver_L_', 'VS1_T_Ver_L_')
+        filter_ports(place_bi_current_centered, component, 'BIC_VS2_T_Ver_R_', 'VS2_T_Ver_R_')
+        filter_ports(place_bi_current_centered, component, 'BIC_VS2_T_Ver_L_', 'VS2_T_Ver_L_')
     return component, size_cs1, size_cs2
 
 def place_par_bias(pdk: MappedPDK, par_bias_info: dict, true_size: int = 0) -> Component:
@@ -211,27 +211,27 @@ def place_par_bias(pdk: MappedPDK, par_bias_info: dict, true_size: int = 0) -> C
 
     #routing bulks
     if size_P1[0]<=size_T1[0]:
-        pos_der = (place_par_bias.ports['PBI_P_VBC_D_N'].center[0]-place_par_bias.ports['PBI_P_VBC_D_W'].center[0])/2
-        pos_iz = (place_par_bias.ports['PBI_P_VBC_D_N'].center[0]-place_par_bias.ports['PBI_P_VBC_D_E'].center[0])/2
+        pos_right = (place_par_bias.ports['PBI_P_VBC_D_N'].center[0]-place_par_bias.ports['PBI_P_VBC_D_W'].center[0])/2
+        pos_left = (place_par_bias.ports['PBI_P_VBC_D_N'].center[0]-place_par_bias.ports['PBI_P_VBC_D_E'].center[0])/2
     else:
-        pos_der = (place_par_bias.ports['PBI_T_VBC_D_N'].center[0]-place_par_bias.ports['PBI_T_VBC_D_W'].center[0])/2
-        pos_iz = (place_par_bias.ports['PBI_T_VBC_D_N'].center[0]-place_par_bias.ports['PBI_T_VBC_D_E'].center[0])/2
-    via_ref = via_array(pdk, 'met2', 'met3', (pos_der/2, 0.5))
+        pos_right = (place_par_bias.ports['PBI_T_VBC_D_N'].center[0]-place_par_bias.ports['PBI_T_VBC_D_W'].center[0])/2
+        pos_left = (place_par_bias.ports['PBI_T_VBC_D_N'].center[0]-place_par_bias.ports['PBI_T_VBC_D_E'].center[0])/2
+    via_ref = via_array(pdk, 'met2', 'met3', (pos_right/2, 0.5))
 
-    bulk_par_1 = place_par_bias << via_ref
-    bulk_par_1.movex(pos_der).movey(place_par_bias.ports['PBI_P_VBC_D_E'].center[1])
+    bulk_pair_1 = place_par_bias << via_ref
+    bulk_pair_1.movex(pos_right).movey(place_par_bias.ports['PBI_P_VBC_D_E'].center[1])
 
-    bulk_par_2 = place_par_bias << via_ref
-    bulk_par_2.movex(pos_iz).movey(place_par_bias.ports['PBI_P_VBC_D_E'].center[1])
+    bulk_pair_2 = place_par_bias << via_ref
+    bulk_pair_2.movex(pos_left).movey(place_par_bias.ports['PBI_P_VBC_D_E'].center[1])
 
     bulk_tail_1 = place_par_bias << via_ref
-    bulk_tail_1.movex(pos_der).movey(place_par_bias.ports['PBI_T_VBC_U_E'].center[1])
+    bulk_tail_1.movex(pos_right).movey(place_par_bias.ports['PBI_T_VBC_U_E'].center[1])
 
     bulk_tail_2 = place_par_bias << via_ref
-    bulk_tail_2.movex(pos_iz).movey(place_par_bias.ports['PBI_T_VBC_U_E'].center[1])
+    bulk_tail_2.movex(pos_left).movey(place_par_bias.ports['PBI_T_VBC_U_E'].center[1])
 
-    place_par_bias << straight_route(pdk, bulk_par_1.ports['top_met_N'], bulk_tail_1.ports['top_met_S'])
-    place_par_bias << straight_route(pdk, bulk_par_2.ports['top_met_N'], bulk_tail_2.ports['top_met_S'])
+    place_par_bias << straight_route(pdk, bulk_pair_1.ports['top_met_N'], bulk_tail_1.ports['top_met_S'])
+    place_par_bias << straight_route(pdk, bulk_pair_2.ports['top_met_N'], bulk_tail_2.ports['top_met_S'])
 
     #component = Component()
     #component << place_par_bias
@@ -240,15 +240,15 @@ def place_par_bias(pdk: MappedPDK, par_bias_info: dict, true_size: int = 0) -> C
     component = Component()
     component << place_par_bias_centered
 
-    filtrar_puertos(place_par_bias_centered, component, 'PBI_VGP_', 'VGP_')
-    filtrar_puertos(place_par_bias_centered, component, 'PBI_VGN_', 'VGN_')
-    filtrar_puertos(place_par_bias_centered, component, 'PBI_VDP_', 'VDP_')
-    filtrar_puertos(place_par_bias_centered, component, 'PBI_VDN_', 'VDN_')
-    filtrar_puertos(place_par_bias_centered, component, 'PBI_VBIAS_', 'VBIAS_')
-    filtrar_puertos(place_par_bias_centered, component, 'PBI_VREF_', 'VREF_')
+    filter_ports(place_par_bias_centered, component, 'PBI_VGP_', 'VGP_')
+    filter_ports(place_par_bias_centered, component, 'PBI_VGN_', 'VGN_')
+    filter_ports(place_par_bias_centered, component, 'PBI_VDP_', 'VDP_')
+    filter_ports(place_par_bias_centered, component, 'PBI_VDN_', 'VDN_')
+    filter_ports(place_par_bias_centered, component, 'PBI_VBIAS_', 'VBIAS_')
+    filter_ports(place_par_bias_centered, component, 'PBI_VREF_', 'VREF_')
     if true_size:
-        filtrar_puertos(place_par_bias_centered, component, 'PBI_T_VS_T_Ver_L_', 'T_VS_T_Ver_L_')
-        filtrar_puertos(place_par_bias_centered, component, 'PBI_T_VS_T_Ver_R_', 'T_VS_T_Ver_R_')
+        filter_ports(place_par_bias_centered, component, 'PBI_T_VS_T_Ver_L_', 'T_VS_T_Ver_L_')
+        filter_ports(place_par_bias_centered, component, 'PBI_T_VS_T_Ver_R_', 'T_VS_T_Ver_R_')
 
     return component, devices_info
 
@@ -420,11 +420,11 @@ def OTA_Core(pdk: MappedPDK, core_info: dict, with_rails: bool = True,
     OTA_core_centered = center_component_with_ports(pdk, OTA_core_centered)
 
     if with_boundary:
-        Boundary_layer(pdk, OTA_core_centered)
+        add_boundary_layer(pdk, OTA_core_centered)
 
     # Supply taps exported by the three sub-blocks. These "_T_Ver_" ports are
     # produced by the placement helpers when true_size is enabled: they carry the
-    # real extent of the source metal, which power_rails_placement needs in order
+    # real extent of the source metal, which place_power_rails needs in order
     # to drop a rail without shorting into the routing underneath.
     route_list = [
         ["PB_T_VS_T_Ver_L_", "VSS"], ["PB_T_VS_T_Ver_R_", "VSS"],
@@ -437,7 +437,7 @@ def OTA_Core(pdk: MappedPDK, core_info: dict, with_rails: bool = True,
     if with_rails:
         # Horizontal distribution in met4. The helper derives how many rails fit
         # across the cell and ties each port above to the nearest one.
-        power_rails_placement(
+        place_power_rails(
             pdk=pdk,
             component=OTA_core_centered,
             width=1,
@@ -448,13 +448,13 @@ def OTA_Core(pdk: MappedPDK, core_info: dict, with_rails: bool = True,
         # Vertical distribution in met5, stitched onto the met4 rails just placed.
         # route_list is rebuilt from the VDD/VSS ports the horizontal pass created
         # so that both directions form a mesh. VDD entries are kept ahead of VSS
-        # ones because power_rails_placement assigns rails in list order.
+        # ones because place_power_rails assigns rails in list order.
         ports_VDD = [n for n in OTA_core_centered.ports if "VDD" in n and "W" in n]
         ports_VSS = [n for n in OTA_core_centered.ports if "VSS" in n and "W" in n]
         route_list = [[name[:-1], "VDD"] for name in ports_VDD]
         route_list += [[name[:-1], "VSS"] for name in ports_VSS]
 
-        power_rails_placement(
+        place_power_rails(
             pdk=pdk,
             component=OTA_core_centered,
             width=1,
@@ -468,27 +468,27 @@ def OTA_Core(pdk: MappedPDK, core_info: dict, with_rails: bool = True,
     component = Component()
     component << OTA_core_centered
 
-    filtrar_puertos(OTA_core_centered, component, 'PB_VGP_', 'P_V+_', True)
-    filtrar_puertos(OTA_core_centered, component, 'V_neg_', 'P_V-_', True)
-    filtrar_puertos(OTA_core_centered, component, 'VbiasN1_', 'P_VbiasN1_', True) #
-    filtrar_puertos(OTA_core_centered, component, 'V_out_', 'P_Vout_', True)
-    #filtrar_puertos(OTA_core_centered, component, 'CAS_VB2_', 'P_VbiasP1_', True) #
-    filtrar_puertos(OTA_core_centered, component, 'VbiasP2_', 'P_VbiasP2_', True) #
-    filtrar_puertos(OTA_core_centered, component, 'VbiasN2_', 'P_VbiasN2_', True)  # 
-    filtrar_puertos(OTA_core_centered, component, 'V_comn_', 'P_Vcomn_', True)
+    filter_ports(OTA_core_centered, component, 'PB_VGP_', 'P_V+_', True)
+    filter_ports(OTA_core_centered, component, 'V_neg_', 'P_V-_', True)
+    filter_ports(OTA_core_centered, component, 'VbiasN1_', 'P_VbiasN1_', True) #
+    filter_ports(OTA_core_centered, component, 'V_out_', 'P_Vout_', True)
+    #filter_ports(OTA_core_centered, component, 'CAS_VB2_', 'P_VbiasP1_', True) #
+    filter_ports(OTA_core_centered, component, 'VbiasP2_', 'P_VbiasP2_', True) #
+    filter_ports(OTA_core_centered, component, 'VbiasN2_', 'P_VbiasN2_', True)  # 
+    filter_ports(OTA_core_centered, component, 'V_comn_', 'P_Vcomn_', True)
     for route in route_list:
-        filtrar_puertos(OTA_core_centered, component, route[0])
+        filter_ports(OTA_core_centered, component, route[0])
 
     if with_labels:
         # VbiasP1 is deliberately left unlabelled: it is an internal node of
         # the cascode branch and is not brought out of the core.
-        pin_label_creation(pdk, 'P_V+', 'V+', 'met2', component)
-        pin_label_creation(pdk, 'P_V-', 'V-', 'met2', component)
-        pin_label_creation(pdk, 'P_VbiasN1', 'VbiasN1', 'met2', component)
-        pin_label_creation(pdk, 'P_Vout', 'Vout', 'met2', component)
-        pin_label_creation(pdk, 'P_VbiasP2', 'VbiasP2', 'met2', component)
-        pin_label_creation(pdk, 'P_VbiasN2', 'VbiasN2', 'met2', component)
-        pin_label_creation(pdk, 'P_Vcomn', 'Vcomn', 'met2', component)
+        create_pin_label(pdk, 'P_V+', 'V+', 'met2', component)
+        create_pin_label(pdk, 'P_V-', 'V-', 'met2', component)
+        create_pin_label(pdk, 'P_VbiasN1', 'VbiasN1', 'met2', component)
+        create_pin_label(pdk, 'P_Vout', 'Vout', 'met2', component)
+        create_pin_label(pdk, 'P_VbiasP2', 'VbiasP2', 'met2', component)
+        create_pin_label(pdk, 'P_VbiasN2', 'VbiasN2', 'met2', component)
+        create_pin_label(pdk, 'P_Vcomn', 'Vcomn', 'met2', component)
 
     return component_snap_to_grid(component), route_list
 

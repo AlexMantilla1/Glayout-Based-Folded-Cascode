@@ -19,7 +19,7 @@ with_b_effect Keep the bulk separate from the source instead of tying them
               well potential.
 true_size     Also export the "_T_Hor_" and "_T_Ver_" ports. These carry the real
               extent of the source and drain metal rather than a nominal point,
-              which is what power_rails_placement needs in order to drop a supply
+              which is what place_power_rails needs in order to drop a supply
               rail without shorting into the routing underneath. Every block used
               by the OTA is instantiated with true_size enabled.
 
@@ -32,7 +32,7 @@ caller asks for a prefix (VOUT_) and gets all four edges.
 Note on with_pin
 ----------------
 The `with_pin == 1` branches are unreachable: every caller in this project passes
-0. They are also broken -- they call pin_label_creation() without its leading pdk
+0. They are also broken -- they call create_pin_label() without its leading pdk
 argument, which would raise TypeError. Labels are added by the block generators
 and by the top level instead, where the net names of the surrounding hierarchy
 are known. Left in place rather than deleted, since the intent may still be
@@ -55,9 +55,9 @@ from glayout import MappedPDK, sky130, gf180
 from gdsfactory.component import Component, copy
 
 # Import custom functions (Matrix generator)
-from custom_utils import macro_two_transistor_placement_Onchip
-from custom_utils import pin_label_creation
-from custom_utils import filtrar_puertos
+from custom_utils import common_centroid_placement
+from custom_utils import create_pin_label
+from custom_utils import filter_ports
 from custom_utils import center_component_with_ports
 
 # Glayout tools
@@ -112,9 +112,9 @@ def mirror(pdk: MappedPDK, devices_info, matrix, with_pin: int = 0) -> Component
     mirror = Component()
     # Matrix placement
 
-    config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
+    config = common_centroid_placement(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
                                                               with_tie=devices_info['with_tie'], width1=devices_info['width'], length1=devices_info['length'],
-                                                              fingers1=devices_info['fingers'], matriz=matrix, with_dummy=devices_info['with_dummy'],
+                                                              fingers1=devices_info['fingers'], matrix=matrix, with_dummy=devices_info['with_dummy'],
                                                               width_route_mult=devices_info['width_route_mult'], with_lvt_layer=devices_info['lvt'])
 
     matrix = mirror << config
@@ -143,24 +143,24 @@ def mirror(pdk: MappedPDK, devices_info, matrix, with_pin: int = 0) -> Component
     ## External o Internal device
 
     # NOTE: unreachable -- every caller passes with_pin=0, and the
-    # pin_label_creation() calls below are missing their leading pdk
+    # create_pin_label() calls below are missing their leading pdk
     # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
         # Pin creation
-        pin_label_creation('A_drain', 'V_REF', 'met3', mirror)
-        pin_label_creation('B_drain', 'V_OUT', 'met3', mirror)
-        pin_label_creation('B_source', 'VS', 'met3', mirror)
-        pin_label_creation('A_gate', 'VB', 'met3', mirror)
+        create_pin_label('A_drain', 'V_REF', 'met3', mirror)
+        create_pin_label('B_drain', 'V_OUT', 'met3', mirror)
+        create_pin_label('B_source', 'VS', 'met3', mirror)
+        create_pin_label('A_gate', 'VB', 'met3', mirror)
 
     
 
     component = Component()
     component << mirror
 
-    filtrar_puertos(mirror, component, 'A_drain_', 'V_REF_')
-    filtrar_puertos(mirror, component, 'B_drain_', 'V_OUT_')
-    filtrar_puertos(mirror, component, 'B_source_', 'VS_')
-    filtrar_puertos(mirror, component, 'A_gate_', 'VB_')
+    filter_ports(mirror, component, 'A_drain_', 'V_REF_')
+    filter_ports(mirror, component, 'B_drain_', 'V_OUT_')
+    filter_ports(mirror, component, 'B_source_', 'VS_')
+    filter_ports(mirror, component, 'A_gate_', 'VB_')
 
     return component
 
@@ -182,9 +182,9 @@ def transistor(pdk, devices_info, matrix, with_pin: int = 0, with_b_effect: int 
     transistor = Component()
     #Matrix placement
 
-    config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
+    config = common_centroid_placement(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
                                                               with_tie=devices_info['with_tie'], width1=devices_info['width'], length1=devices_info['length'],
-                                                              fingers1=devices_info['fingers'], matriz=matrix, with_dummy=devices_info['with_dummy'],
+                                                              fingers1=devices_info['fingers'], matrix=matrix, with_dummy=devices_info['with_dummy'],
                                                               width_route_mult=devices_info['width_route_mult'], with_lvt_layer=devices_info['lvt'], full_output_size = true_size)
 
     matrix = transistor << config
@@ -210,65 +210,65 @@ def transistor(pdk, devices_info, matrix, with_pin: int = 0, with_b_effect: int 
         ## External o Internal device
 
         # NOTE: unreachable -- every caller passes with_pin=0, and the
-        # pin_label_creation() calls below are missing their leading pdk
+        # create_pin_label() calls below are missing their leading pdk
         # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             
             #Pin creation
-            pin_label_creation('A_drain', 'VD', 'met3', transistor)
-            pin_label_creation('A_gate', 'VG', 'met3', transistor)
-            pin_label_creation('A_source', 'VS', 'met3', transistor)
+            create_pin_label('A_drain', 'VD', 'met3', transistor)
+            create_pin_label('A_gate', 'VG', 'met3', transistor)
+            create_pin_label('A_source', 'VS', 'met3', transistor)
 
     
 
         component = Component()
         component << transistor
 
-        filtrar_puertos(transistor, component, 'A_drain_', 'VD_')
-        filtrar_puertos(transistor, component, 'A_gate_', 'VG_')
-        filtrar_puertos(transistor, component, 'A_source_', 'VS_')
-        filtrar_puertos(transistor, component, 'bulk_down_', 'VBC_D_')
-        filtrar_puertos(transistor, component, 'bulk_up_', 'VBC_U_')
+        filter_ports(transistor, component, 'A_drain_', 'VD_')
+        filter_ports(transistor, component, 'A_gate_', 'VG_')
+        filter_ports(transistor, component, 'A_source_', 'VS_')
+        filter_ports(transistor, component, 'bulk_down_', 'VBC_D_')
+        filter_ports(transistor, component, 'bulk_up_', 'VBC_U_')
         
         if true_size == 1:
-            filtrar_puertos(transistor, component, 'A_drain_T_Hor_', 'VD_T_Hor_')
-            filtrar_puertos(transistor, component, 'A_source_T_Hor_', 'VS_T_Hor_')
-            filtrar_puertos(transistor, component, 'A_drain_T_Ver_R_', 'VD_T_Ver_R_')
-            filtrar_puertos(transistor, component, 'A_drain_T_Ver_L_', 'VD_T_Ver_L_')
-            filtrar_puertos(transistor, component, 'A_source_T_Ver_R_', 'VS_T_Ver_R_')
-            filtrar_puertos(transistor, component, 'A_source_T_Ver_L_', 'VS_T_Ver_L_')
+            filter_ports(transistor, component, 'A_drain_T_Hor_', 'VD_T_Hor_')
+            filter_ports(transistor, component, 'A_source_T_Hor_', 'VS_T_Hor_')
+            filter_ports(transistor, component, 'A_drain_T_Ver_R_', 'VD_T_Ver_R_')
+            filter_ports(transistor, component, 'A_drain_T_Ver_L_', 'VD_T_Ver_L_')
+            filter_ports(transistor, component, 'A_source_T_Ver_R_', 'VS_T_Ver_R_')
+            filter_ports(transistor, component, 'A_source_T_Ver_L_', 'VS_T_Ver_L_')
 
     if with_b_effect == 1:
         # NOTE: unreachable -- every caller passes with_pin=0, and the
-        # pin_label_creation() calls below are missing their leading pdk
+        # create_pin_label() calls below are missing their leading pdk
         # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
 
         ## External o Internal device
  
             #Pin creation
-            pin_label_creation('A_drain', 'VD', 'met3', transistor)
-            pin_label_creation('A_gate', 'VG', 'met3', transistor)
-            pin_label_creation('A_source', 'VS', 'met3', transistor)
-            pin_label_creation('bulk_down', 'VB', 'met3', transistor)
+            create_pin_label('A_drain', 'VD', 'met3', transistor)
+            create_pin_label('A_gate', 'VG', 'met3', transistor)
+            create_pin_label('A_source', 'VS', 'met3', transistor)
+            create_pin_label('bulk_down', 'VB', 'met3', transistor)
 
         
 
         component = Component()
         component << transistor
 
-        filtrar_puertos(transistor, component, 'A_drain_', 'VD_')
-        filtrar_puertos(transistor, component, 'A_gate_', 'VG_')
-        filtrar_puertos(transistor, component, 'A_source_', 'VS_')
-        filtrar_puertos(transistor, component, 'bulk_down_', 'VBC_D_')
-        filtrar_puertos(transistor, component, 'bulk_up_', 'VBC_U_')
+        filter_ports(transistor, component, 'A_drain_', 'VD_')
+        filter_ports(transistor, component, 'A_gate_', 'VG_')
+        filter_ports(transistor, component, 'A_source_', 'VS_')
+        filter_ports(transistor, component, 'bulk_down_', 'VBC_D_')
+        filter_ports(transistor, component, 'bulk_up_', 'VBC_U_')
         if true_size == 1:
-            filtrar_puertos(transistor, component, 'A_drain_T_Hor_', 'VD_T_Hor_')
-            filtrar_puertos(transistor, component, 'A_source_T_Hor_', 'VS_T_Hor_')
-            filtrar_puertos(transistor, component, 'A_drain_T_Ver_R_', 'VD_T_Ver_R_')
-            filtrar_puertos(transistor, component, 'A_drain_T_Ver_L_', 'VD_T_Ver_L_')
-            filtrar_puertos(transistor, component, 'A_source_T_Ver_R_', 'VS_T_Ver_R_')
-            filtrar_puertos(transistor, component, 'A_source_T_Ver_L_', 'VS_T_Ver_L_')
+            filter_ports(transistor, component, 'A_drain_T_Hor_', 'VD_T_Hor_')
+            filter_ports(transistor, component, 'A_source_T_Hor_', 'VS_T_Hor_')
+            filter_ports(transistor, component, 'A_drain_T_Ver_R_', 'VD_T_Ver_R_')
+            filter_ports(transistor, component, 'A_drain_T_Ver_L_', 'VD_T_Ver_L_')
+            filter_ports(transistor, component, 'A_source_T_Ver_R_', 'VS_T_Ver_R_')
+            filter_ports(transistor, component, 'A_source_T_Ver_L_', 'VS_T_Ver_L_')
 
     return component
 
@@ -287,9 +287,9 @@ def diode(pdk, devices_info, matrix, with_pin: int = 0) -> Component:
     diode = Component()
     #Matrix placement
 
-    config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
+    config = common_centroid_placement(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
                                                               with_tie=devices_info['with_tie'], width1=devices_info['width'], length1=devices_info['length'],
-                                                              fingers1=devices_info['fingers'], matriz=matrix, with_dummy=devices_info['with_dummy'],
+                                                              fingers1=devices_info['fingers'], matrix=matrix, with_dummy=devices_info['with_dummy'],
                                                               width_route_mult=devices_info['width_route_mult'], with_lvt_layer=devices_info['lvt'])
     matrix = diode << config
     diode.add_ports(matrix.get_ports_list())
@@ -308,19 +308,19 @@ def diode(pdk, devices_info, matrix, with_pin: int = 0) -> Component:
     route_bulk_1 = diode << straight_route(pdk, matrix.ports['A_source_N'], matrix.ports['bulk_down_S'], glayer1='met3', glayer2='met3')
 
     # NOTE: unreachable -- every caller passes with_pin=0, and the
-    # pin_label_creation() calls below are missing their leading pdk
+    # create_pin_label() calls below are missing their leading pdk
     # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
         #Pin creation
-        pin_label_creation('A_drain', 'VD', 'met3', diode)
-        pin_label_creation('A_source', 'VS', 'met3', diode)
+        create_pin_label('A_drain', 'VD', 'met3', diode)
+        create_pin_label('A_source', 'VS', 'met3', diode)
     
 
     component = Component()
     component << diode
 
-    filtrar_puertos(diode, component, 'A_drain_', 'VD_')
-    filtrar_puertos(diode, component, 'A_source_', 'VS_')
+    filter_ports(diode, component, 'A_drain_', 'VD_')
+    filter_ports(diode, component, 'A_source_', 'VS_')
 
     return component
 
@@ -344,9 +344,9 @@ def current_source(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: in
     current_source = Component()
 
     #Matrix placement
-    config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
+    config = common_centroid_placement(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
                                                               with_tie=devices_info['with_tie'], width1=devices_info['width'], length1=devices_info['length'],
-                                                              fingers1=devices_info['fingers'], matriz=matrix, with_dummy=devices_info['with_dummy'],
+                                                              fingers1=devices_info['fingers'], matrix=matrix, with_dummy=devices_info['with_dummy'],
                                                               width_route_mult=devices_info['width_route_mult'], with_lvt_layer=devices_info['lvt'], full_output_size = true_size)
     matrix = current_source << config
     current_source.add_ports(matrix.get_ports_list())
@@ -379,90 +379,90 @@ def current_source(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: in
         ## External o Internal device
 
         # NOTE: unreachable -- every caller passes with_pin=0, and the
-        # pin_label_creation() calls below are missing their leading pdk
+        # create_pin_label() calls below are missing their leading pdk
         # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
-            pin_label_creation('A_gate', 'VBIAS', 'met3', current_source)
-            pin_label_creation('B_gate', 'VBIAS2', 'met3', current_source)
-            pin_label_creation('A_source', 'VS1', 'met3', current_source)
-            pin_label_creation('B_source', 'VS2', 'met3', current_source)
-            pin_label_creation('A_drain', 'VD1', 'met3', current_source)
-            pin_label_creation('B_drain', 'VD2', 'met3', current_source)
-            pin_label_creation('bulk_up', 'VBC_U', 'met3',current_source)
-            pin_label_creation('bulk_down', 'VBC_D', 'met3',current_source)
+            create_pin_label('A_gate', 'VBIAS', 'met3', current_source)
+            create_pin_label('B_gate', 'VBIAS2', 'met3', current_source)
+            create_pin_label('A_source', 'VS1', 'met3', current_source)
+            create_pin_label('B_source', 'VS2', 'met3', current_source)
+            create_pin_label('A_drain', 'VD1', 'met3', current_source)
+            create_pin_label('B_drain', 'VD2', 'met3', current_source)
+            create_pin_label('bulk_up', 'VBC_U', 'met3',current_source)
+            create_pin_label('bulk_down', 'VBC_D', 'met3',current_source)
 
 
         component = Component()
         component << current_source
 
-        filtrar_puertos(current_source, component, 'A_gate_', 'VBIAS_')
-        filtrar_puertos(current_source, component, 'B_gate_', 'VBIAS2_')
-        filtrar_puertos(current_source, component, 'A_source_', 'VS1_')
-        filtrar_puertos(current_source, component, 'B_source_', 'VS2_')
-        filtrar_puertos(current_source, component, 'A_drain_', 'VD1_')
-        filtrar_puertos(current_source, component, 'B_drain_', 'VD2_')
-        filtrar_puertos(current_source, component, 'bulk_up_', 'bulk_up_')
-        filtrar_puertos(current_source, component, 'bulk_down_', 'bulk_down_')
+        filter_ports(current_source, component, 'A_gate_', 'VBIAS_')
+        filter_ports(current_source, component, 'B_gate_', 'VBIAS2_')
+        filter_ports(current_source, component, 'A_source_', 'VS1_')
+        filter_ports(current_source, component, 'B_source_', 'VS2_')
+        filter_ports(current_source, component, 'A_drain_', 'VD1_')
+        filter_ports(current_source, component, 'B_drain_', 'VD2_')
+        filter_ports(current_source, component, 'bulk_up_', 'bulk_up_')
+        filter_ports(current_source, component, 'bulk_down_', 'bulk_down_')
         if true_size == 1:
             #horizontals
-            filtrar_puertos(current_source, component, 'A_source_T_Hor_', 'VS1_T_Hor_')
-            filtrar_puertos(current_source, component, 'B_source_T_Hor_', 'VS2_T_Hor_')
-            filtrar_puertos(current_source, component, 'A_drain_T_Hor_', 'VD1_T_Hor_')
-            filtrar_puertos(current_source, component, 'B_drain_T_Hor_', 'VD2_T_Hor_')
+            filter_ports(current_source, component, 'A_source_T_Hor_', 'VS1_T_Hor_')
+            filter_ports(current_source, component, 'B_source_T_Hor_', 'VS2_T_Hor_')
+            filter_ports(current_source, component, 'A_drain_T_Hor_', 'VD1_T_Hor_')
+            filter_ports(current_source, component, 'B_drain_T_Hor_', 'VD2_T_Hor_')
             #verticals
-            filtrar_puertos(current_source, component, 'A_source_T_Ver_R_', 'VS1_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'A_source_T_Ver_L_', 'VS1_T_Ver_L_')
-            filtrar_puertos(current_source, component, 'B_source_T_Ver_R_', 'VS2_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'B_source_T_Ver_L_', 'VS2_T_Ver_L_')
-            filtrar_puertos(current_source, component, 'A_drain_T_Ver_R_', 'VD1_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'A_drain_T_Ver_L_', 'VD1_T_Ver_L_')
-            filtrar_puertos(current_source, component, 'B_drain_T_Ver_R_', 'VD2_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'B_drain_T_Ver_L_', 'VD2_T_Ver_L_')
+            filter_ports(current_source, component, 'A_source_T_Ver_R_', 'VS1_T_Ver_R_')
+            filter_ports(current_source, component, 'A_source_T_Ver_L_', 'VS1_T_Ver_L_')
+            filter_ports(current_source, component, 'B_source_T_Ver_R_', 'VS2_T_Ver_R_')
+            filter_ports(current_source, component, 'B_source_T_Ver_L_', 'VS2_T_Ver_L_')
+            filter_ports(current_source, component, 'A_drain_T_Ver_R_', 'VD1_T_Ver_R_')
+            filter_ports(current_source, component, 'A_drain_T_Ver_L_', 'VD1_T_Ver_L_')
+            filter_ports(current_source, component, 'B_drain_T_Ver_R_', 'VD2_T_Ver_R_')
+            filter_ports(current_source, component, 'B_drain_T_Ver_L_', 'VD2_T_Ver_L_')
     if with_b_effect == 1:
 
         ## External o Internal device
 
         # NOTE: unreachable -- every caller passes with_pin=0, and the
-        # pin_label_creation() calls below are missing their leading pdk
+        # create_pin_label() calls below are missing their leading pdk
         # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
-            pin_label_creation('A_gate', 'VBIAS', 'met3', current_source)
-            pin_label_creation('B_gate', 'VBIAS2', 'met3', current_source)
-            pin_label_creation('A_source', 'VS1', 'met3', current_source)
-            pin_label_creation('B_source', 'VS2', 'met3', current_source)
-            pin_label_creation('A_drain', 'VD1', 'met3', current_source)
-            pin_label_creation('B_drain', 'VD2', 'met3', current_source)
-            pin_label_creation('bulk_down', 'V_bulk', 'met3', current_source)
+            create_pin_label('A_gate', 'VBIAS', 'met3', current_source)
+            create_pin_label('B_gate', 'VBIAS2', 'met3', current_source)
+            create_pin_label('A_source', 'VS1', 'met3', current_source)
+            create_pin_label('B_source', 'VS2', 'met3', current_source)
+            create_pin_label('A_drain', 'VD1', 'met3', current_source)
+            create_pin_label('B_drain', 'VD2', 'met3', current_source)
+            create_pin_label('bulk_down', 'V_bulk', 'met3', current_source)
 
         
         component = Component()
         component << current_source
 
-        filtrar_puertos(current_source, component, 'A_gate_', 'VBIAS_')
-        filtrar_puertos(current_source, component, 'B_gate_', 'VBIAS2_')
-        filtrar_puertos(current_source, component, 'A_source_', 'VS1_')
-        filtrar_puertos(current_source, component, 'B_source_', 'VS2_')
-        filtrar_puertos(current_source, component, 'A_drain_', 'VD1_')
-        filtrar_puertos(current_source, component, 'B_drain_', 'VD2_')
-        filtrar_puertos(current_source, component, 'bulk_down_', 'bulk_down_')
-        filtrar_puertos(current_source, component, 'bulk_up_', 'bulk_up_')
+        filter_ports(current_source, component, 'A_gate_', 'VBIAS_')
+        filter_ports(current_source, component, 'B_gate_', 'VBIAS2_')
+        filter_ports(current_source, component, 'A_source_', 'VS1_')
+        filter_ports(current_source, component, 'B_source_', 'VS2_')
+        filter_ports(current_source, component, 'A_drain_', 'VD1_')
+        filter_ports(current_source, component, 'B_drain_', 'VD2_')
+        filter_ports(current_source, component, 'bulk_down_', 'bulk_down_')
+        filter_ports(current_source, component, 'bulk_up_', 'bulk_up_')
         if true_size == 1:
             #horizontals
-            filtrar_puertos(current_source, component, 'A_source_T_Hor_', 'VS1_T_Hor_')
-            filtrar_puertos(current_source, component, 'B_source_T_Hor_', 'VS2_T_Hor_')
-            filtrar_puertos(current_source, component, 'A_drain_T_Hor_', 'VD1_T_Hor_')
-            filtrar_puertos(current_source, component, 'B_drain_T_Hor_', 'VD2_T_Hor_')
+            filter_ports(current_source, component, 'A_source_T_Hor_', 'VS1_T_Hor_')
+            filter_ports(current_source, component, 'B_source_T_Hor_', 'VS2_T_Hor_')
+            filter_ports(current_source, component, 'A_drain_T_Hor_', 'VD1_T_Hor_')
+            filter_ports(current_source, component, 'B_drain_T_Hor_', 'VD2_T_Hor_')
             #verticals
-            filtrar_puertos(current_source, component, 'A_source_T_Ver_R_', 'VS1_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'A_source_T_Ver_L_', 'VS1_T_Ver_L_')
-            filtrar_puertos(current_source, component, 'B_source_T_Ver_R_', 'VS2_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'B_source_T_Ver_L_', 'VS2_T_Ver_L_')
-            filtrar_puertos(current_source, component, 'A_drain_T_Ver_R_', 'VD1_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'A_drain_T_Ver_L_', 'VD1_T_Ver_L_')
-            filtrar_puertos(current_source, component, 'B_drain_T_Ver_R_', 'VD2_T_Ver_R_')
-            filtrar_puertos(current_source, component, 'B_drain_T_Ver_L_', 'VD2_T_Ver_L_')
+            filter_ports(current_source, component, 'A_source_T_Ver_R_', 'VS1_T_Ver_R_')
+            filter_ports(current_source, component, 'A_source_T_Ver_L_', 'VS1_T_Ver_L_')
+            filter_ports(current_source, component, 'B_source_T_Ver_R_', 'VS2_T_Ver_R_')
+            filter_ports(current_source, component, 'B_source_T_Ver_L_', 'VS2_T_Ver_L_')
+            filter_ports(current_source, component, 'A_drain_T_Ver_R_', 'VD1_T_Ver_R_')
+            filter_ports(current_source, component, 'A_drain_T_Ver_L_', 'VD1_T_Ver_L_')
+            filter_ports(current_source, component, 'B_drain_T_Ver_R_', 'VD2_T_Ver_R_')
+            filter_ports(current_source, component, 'B_drain_T_Ver_L_', 'VD2_T_Ver_L_')
     
     component = center_component_with_ports(pdk, component)
     return component
@@ -486,9 +486,9 @@ def differential_pair(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect:
     differential_pair = Component()
 
     #Matrix placement
-    config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
+    config = common_centroid_placement(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
                                                               with_tie=devices_info['with_tie'], width1=devices_info['width'], length1=devices_info['length'],
-                                                              fingers1=devices_info['fingers'], matriz=matrix, with_dummy=devices_info['with_dummy'],
+                                                              fingers1=devices_info['fingers'], matrix=matrix, with_dummy=devices_info['with_dummy'],
                                                               width_route_mult=devices_info['width_route_mult'], with_lvt_layer=devices_info['lvt'])
     matrix = differential_pair << config
     differential_pair.add_ports(matrix.get_ports_list())
@@ -519,55 +519,55 @@ def differential_pair(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect:
         ## External o Internal device
 
         # NOTE: unreachable -- every caller passes with_pin=0, and the
-        # pin_label_creation() calls below are missing their leading pdk
+        # create_pin_label() calls below are missing their leading pdk
         # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
-            pin_label_creation('A_gate', 'VGP', 'met3', differential_pair)
-            pin_label_creation('B_gate', 'VGN', 'met3', differential_pair)
-            pin_label_creation('A_source', 'VS', 'met3', differential_pair)
-            pin_label_creation('A_drain', 'VD1', 'met3', differential_pair)
-            pin_label_creation('B_drain', 'VD2', 'met3', differential_pair)
+            create_pin_label('A_gate', 'VGP', 'met3', differential_pair)
+            create_pin_label('B_gate', 'VGN', 'met3', differential_pair)
+            create_pin_label('A_source', 'VS', 'met3', differential_pair)
+            create_pin_label('A_drain', 'VD1', 'met3', differential_pair)
+            create_pin_label('B_drain', 'VD2', 'met3', differential_pair)
 
         
 
         component = Component()
         component << differential_pair
-        filtrar_puertos(differential_pair, component, 'A_gate_', 'VGP_')
-        filtrar_puertos(differential_pair, component, 'B_gate_', 'VGN_')
-        filtrar_puertos(differential_pair, component, 'B_source_', 'VS_')
-        filtrar_puertos(differential_pair, component, 'A_drain_', 'VD1_')
-        filtrar_puertos(differential_pair, component, 'B_drain_', 'VD2_')
-        filtrar_puertos(differential_pair, component, 'bulk_down_', 'VBC_D_')
-        filtrar_puertos(differential_pair, component, 'bulk_up_', 'VBC_U_')
+        filter_ports(differential_pair, component, 'A_gate_', 'VGP_')
+        filter_ports(differential_pair, component, 'B_gate_', 'VGN_')
+        filter_ports(differential_pair, component, 'B_source_', 'VS_')
+        filter_ports(differential_pair, component, 'A_drain_', 'VD1_')
+        filter_ports(differential_pair, component, 'B_drain_', 'VD2_')
+        filter_ports(differential_pair, component, 'bulk_down_', 'VBC_D_')
+        filter_ports(differential_pair, component, 'bulk_up_', 'VBC_U_')
     
     if with_b_effect == 1:
 
         ## External o Internal device
 
         # NOTE: unreachable -- every caller passes with_pin=0, and the
-        # pin_label_creation() calls below are missing their leading pdk
+        # create_pin_label() calls below are missing their leading pdk
         # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
-            pin_label_creation('A_gate', 'VGP', 'met3', differential_pair)
-            pin_label_creation('B_gate', 'VGN', 'met3', differential_pair)
-            pin_label_creation('A_source', 'VS', 'met3', differential_pair)
-            pin_label_creation('A_drain', 'VD1', 'met3', differential_pair)
-            pin_label_creation('B_drain', 'VD2', 'met3', differential_pair)
-            pin_label_creation('bulk_down', 'VB', 'met3', differential_pair)
+            create_pin_label('A_gate', 'VGP', 'met3', differential_pair)
+            create_pin_label('B_gate', 'VGN', 'met3', differential_pair)
+            create_pin_label('A_source', 'VS', 'met3', differential_pair)
+            create_pin_label('A_drain', 'VD1', 'met3', differential_pair)
+            create_pin_label('B_drain', 'VD2', 'met3', differential_pair)
+            create_pin_label('bulk_down', 'VB', 'met3', differential_pair)
 
         
 
         component = Component()
         component << differential_pair
-        filtrar_puertos(differential_pair, component, 'A_gate_', 'VGP_')
-        filtrar_puertos(differential_pair, component, 'B_gate_', 'VGN_')
-        filtrar_puertos(differential_pair, component, 'B_source_', 'VS_')
-        filtrar_puertos(differential_pair, component, 'A_drain_', 'VD1_')
-        filtrar_puertos(differential_pair, component, 'B_drain_', 'VD2_')
-        filtrar_puertos(differential_pair, component, 'bulk_down_', 'VBC_D_')
-        filtrar_puertos(differential_pair, component, 'bulk_up_', 'VBC_U_')
+        filter_ports(differential_pair, component, 'A_gate_', 'VGP_')
+        filter_ports(differential_pair, component, 'B_gate_', 'VGN_')
+        filter_ports(differential_pair, component, 'B_source_', 'VS_')
+        filter_ports(differential_pair, component, 'A_drain_', 'VD1_')
+        filter_ports(differential_pair, component, 'B_drain_', 'VD2_')
+        filter_ports(differential_pair, component, 'bulk_down_', 'VBC_D_')
+        filter_ports(differential_pair, component, 'bulk_up_', 'VBC_U_')
 
 
     return component
@@ -640,59 +640,59 @@ def Cascode(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> 
 
     ### Bulk connection ###
     if size_CS_2[0]<=size_CS_1[0]:
-        pos_der = (Cascode.ports['CS2_bulk_down_N'].center[0]-Cascode.ports['CS2_bulk_down_W'].center[0])/2
-        pos_iz = (Cascode.ports['CS2_bulk_down_N'].center[0]-Cascode.ports['CS2_bulk_down_E'].center[0])/2
+        pos_right = (Cascode.ports['CS2_bulk_down_N'].center[0]-Cascode.ports['CS2_bulk_down_W'].center[0])/2
+        pos_left = (Cascode.ports['CS2_bulk_down_N'].center[0]-Cascode.ports['CS2_bulk_down_E'].center[0])/2
     else:
-        pos_der = (Cascode.ports['CS1_bulk_down_N'].center[0]-Cascode.ports['CS1_bulk_down_W'].center[0])/2
-        pos_iz = (Cascode.ports['CS1_bulk_down_N'].center[0]-Cascode.ports['CS1_bulk_down_E'].center[0])/2
+        pos_right = (Cascode.ports['CS1_bulk_down_N'].center[0]-Cascode.ports['CS1_bulk_down_W'].center[0])/2
+        pos_left = (Cascode.ports['CS1_bulk_down_N'].center[0]-Cascode.ports['CS1_bulk_down_E'].center[0])/2
 
     via_ref = via_stack(pdk, 'met2', 'met3')
-    bulk_cs2_iz = Cascode << via_ref
-    bulk_cs2_iz.movex(pos_iz).movey(Cascode.ports['CS2_bulk_up_E'].center[1])
+    bulk_cs2_left = Cascode << via_ref
+    bulk_cs2_left.movex(pos_left).movey(Cascode.ports['CS2_bulk_up_E'].center[1])
 
-    bulk_cs1_iz = Cascode << via_ref
-    bulk_cs1_iz.movex(pos_iz).movey(Cascode.ports['CS1_bulk_down_E'].center[1])
+    bulk_cs1_left = Cascode << via_ref
+    bulk_cs1_left.movex(pos_left).movey(Cascode.ports['CS1_bulk_down_E'].center[1])
 
-    bulk_cs2_der = Cascode << via_ref
-    bulk_cs2_der.movex(pos_der).movey(Cascode.ports['CS2_bulk_up_E'].center[1])
+    bulk_cs2_right = Cascode << via_ref
+    bulk_cs2_right.movex(pos_right).movey(Cascode.ports['CS2_bulk_up_E'].center[1])
 
-    bulk_cs1_der = Cascode << via_ref
-    bulk_cs1_der.movex(pos_der).movey(Cascode.ports['CS1_bulk_down_E'].center[1])
+    bulk_cs1_right = Cascode << via_ref
+    bulk_cs1_right.movex(pos_right).movey(Cascode.ports['CS1_bulk_down_E'].center[1])
 
-    Cascode << straight_route(pdk, bulk_cs2_iz.ports['top_met_N'], bulk_cs1_iz.ports['top_met_S'])
-    Cascode << straight_route(pdk, bulk_cs2_der.ports['top_met_N'], bulk_cs1_der.ports['top_met_S'])
+    Cascode << straight_route(pdk, bulk_cs2_left.ports['top_met_N'], bulk_cs1_left.ports['top_met_S'])
+    Cascode << straight_route(pdk, bulk_cs2_right.ports['top_met_N'], bulk_cs1_right.ports['top_met_S'])
     ## External o Internal device
 
     # NOTE: unreachable -- every caller passes with_pin=0, and the
-    # pin_label_creation() calls below are missing their leading pdk
+    # create_pin_label() calls below are missing their leading pdk
     # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
 
-        pin_label_creation('CS2_VS1', 'VREF', 'met3', Cascode)
-        pin_label_creation('CS2_VD1', 'VIP', 'met3', Cascode)
-        pin_label_creation('CS2_VD2', 'VIN', 'met3', Cascode)
-        pin_label_creation('CS1_VBIAS', 'VB1', 'met3', Cascode)
-        pin_label_creation('CS1_VD1', 'VD1', 'met3', Cascode)
-        pin_label_creation('CS1_VD2', 'VOUT', 'met3', Cascode)
+        create_pin_label('CS2_VS1', 'VREF', 'met3', Cascode)
+        create_pin_label('CS2_VD1', 'VIP', 'met3', Cascode)
+        create_pin_label('CS2_VD2', 'VIN', 'met3', Cascode)
+        create_pin_label('CS1_VBIAS', 'VB1', 'met3', Cascode)
+        create_pin_label('CS1_VD1', 'VD1', 'met3', Cascode)
+        create_pin_label('CS1_VD2', 'VOUT', 'met3', Cascode)
 
     component = Component()
     component << Cascode
 
-    filtrar_puertos(Cascode, component, 'CS2_VS2_', 'VREF_') #Source voltage from current mirror P 
-    filtrar_puertos(Cascode, component, 'CS2_VD1_', 'VIP_') #Drain voltage from current mirror P (Left Transistor)
-    filtrar_puertos(Cascode, component, 'CS2_VD2_', 'VIN_') #Drain voltage from current mirror P (Right Transistor)
-    filtrar_puertos(Cascode, component, 'CS1_VBIAS2_', 'VB1_') #Gate voltage from active load P
-    filtrar_puertos(Cascode, component, 'CS2_VBIAS2_', 'VB2_') #Gate voltage from current mirror P 
-    filtrar_puertos(Cascode, component, 'CS1_VD1_', 'VD1_') #Drain voltage from active load P (Left Transistor)
-    filtrar_puertos(Cascode, component, 'CS1_VD2_', 'VOUT_') #Drain voltage from active load P (Right Transistor)
+    filter_ports(Cascode, component, 'CS2_VS2_', 'VREF_') #Source voltage from current mirror P 
+    filter_ports(Cascode, component, 'CS2_VD1_', 'VIP_') #Drain voltage from current mirror P (Left Transistor)
+    filter_ports(Cascode, component, 'CS2_VD2_', 'VIN_') #Drain voltage from current mirror P (Right Transistor)
+    filter_ports(Cascode, component, 'CS1_VBIAS2_', 'VB1_') #Gate voltage from active load P
+    filter_ports(Cascode, component, 'CS2_VBIAS2_', 'VB2_') #Gate voltage from current mirror P 
+    filter_ports(Cascode, component, 'CS1_VD1_', 'VD1_') #Drain voltage from active load P (Left Transistor)
+    filter_ports(Cascode, component, 'CS1_VD2_', 'VOUT_') #Drain voltage from active load P (Right Transistor)
     if true_size == 1:
-        filtrar_puertos(Cascode, component, 'CS2_VS1_T_Hor_', 'VS1_T_Hor_')     #Source voltage from current mirror (Left Transistor)
-        filtrar_puertos(Cascode, component, 'CS2_VS2_T_Hor_', 'VS2_T_Hor_')     #Source voltage from current mirror (Right Transistor)
+        filter_ports(Cascode, component, 'CS2_VS1_T_Hor_', 'VS1_T_Hor_')     #Source voltage from current mirror (Left Transistor)
+        filter_ports(Cascode, component, 'CS2_VS2_T_Hor_', 'VS2_T_Hor_')     #Source voltage from current mirror (Right Transistor)
         #Vertical
-        filtrar_puertos(Cascode, component, 'CS2_VS1_T_Ver_R_', 'VS1_T_Ver_R_')     #Source voltage from current mirror (Left Transistor)
-        filtrar_puertos(Cascode, component, 'CS2_VS1_T_Ver_L_', 'VS1_T_Ver_L_')     #Source voltage from current mirror (Left Transistor)
-        filtrar_puertos(Cascode, component, 'CS2_VS2_T_Ver_R_', 'VS2_T_Ver_R_')     #Source voltage from current mirror (Right Transistor)
-        filtrar_puertos(Cascode, component, 'CS2_VS2_T_Ver_L_', 'VS2_T_Ver_L_')     #Source voltage from current mirror (Right Transistor)
+        filter_ports(Cascode, component, 'CS2_VS1_T_Ver_R_', 'VS1_T_Ver_R_')     #Source voltage from current mirror (Left Transistor)
+        filter_ports(Cascode, component, 'CS2_VS1_T_Ver_L_', 'VS1_T_Ver_L_')     #Source voltage from current mirror (Left Transistor)
+        filter_ports(Cascode, component, 'CS2_VS2_T_Ver_R_', 'VS2_T_Ver_R_')     #Source voltage from current mirror (Right Transistor)
+        filter_ports(Cascode, component, 'CS2_VS2_T_Ver_L_', 'VS2_T_Ver_L_')     #Source voltage from current mirror (Right Transistor)
     component_centered = center_component_with_ports(pdk, component)
 
     return component_centered
@@ -756,66 +756,66 @@ def Bi_current_source(pdk, devices_info, array, with_pin: int = 0, true_size: in
 
     ### Bulk connection ###
     if size_CS_2[0]<=size_CS_1[0]:
-        pos_der = (Bi_current_source.ports['CS2_bulk_down_N'].center[0]-Bi_current_source.ports['CS2_bulk_down_W'].center[0])/2
-        pos_iz = (Bi_current_source.ports['CS2_bulk_down_N'].center[0]-Bi_current_source.ports['CS2_bulk_down_E'].center[0])/2
+        pos_right = (Bi_current_source.ports['CS2_bulk_down_N'].center[0]-Bi_current_source.ports['CS2_bulk_down_W'].center[0])/2
+        pos_left = (Bi_current_source.ports['CS2_bulk_down_N'].center[0]-Bi_current_source.ports['CS2_bulk_down_E'].center[0])/2
     else:
-        pos_der = (Bi_current_source.ports['CS1_bulk_down_N'].center[0]-Bi_current_source.ports['CS1_bulk_down_W'].center[0])/2
-        pos_iz = (Bi_current_source.ports['CS1_bulk_down_N'].center[0]-Bi_current_source.ports['CS1_bulk_down_E'].center[0])/2
+        pos_right = (Bi_current_source.ports['CS1_bulk_down_N'].center[0]-Bi_current_source.ports['CS1_bulk_down_W'].center[0])/2
+        pos_left = (Bi_current_source.ports['CS1_bulk_down_N'].center[0]-Bi_current_source.ports['CS1_bulk_down_E'].center[0])/2
 
     via_ref = via_stack(pdk, 'met2', 'met3')
-    bulk_cs2_iz = Bi_current_source << via_ref
-    bulk_cs2_iz.movex(pos_iz).movey(Bi_current_source.ports['CS2_bulk_down_E'].center[1])
+    bulk_cs2_left = Bi_current_source << via_ref
+    bulk_cs2_left.movex(pos_left).movey(Bi_current_source.ports['CS2_bulk_down_E'].center[1])
 
-    bulk_cs1_iz = Bi_current_source << via_ref
-    bulk_cs1_iz.movex(pos_iz).movey(Bi_current_source.ports['CS1_bulk_up_E'].center[1])
+    bulk_cs1_left = Bi_current_source << via_ref
+    bulk_cs1_left.movex(pos_left).movey(Bi_current_source.ports['CS1_bulk_up_E'].center[1])
 
-    bulk_cs2_der = Bi_current_source << via_ref
-    bulk_cs2_der.movex(pos_der).movey(Bi_current_source.ports['CS2_bulk_down_E'].center[1])
+    bulk_cs2_right = Bi_current_source << via_ref
+    bulk_cs2_right.movex(pos_right).movey(Bi_current_source.ports['CS2_bulk_down_E'].center[1])
 
-    bulk_cs1_der = Bi_current_source << via_ref
-    bulk_cs1_der.movex(pos_der).movey(Bi_current_source.ports['CS1_bulk_up_E'].center[1])
+    bulk_cs1_right = Bi_current_source << via_ref
+    bulk_cs1_right.movex(pos_right).movey(Bi_current_source.ports['CS1_bulk_up_E'].center[1])
 
-    Bi_current_source << straight_route(pdk, bulk_cs2_iz.ports['top_met_N'], bulk_cs1_iz.ports['top_met_S'])
-    Bi_current_source << straight_route(pdk, bulk_cs2_der.ports['top_met_N'], bulk_cs1_der.ports['top_met_S'])
+    Bi_current_source << straight_route(pdk, bulk_cs2_left.ports['top_met_N'], bulk_cs1_left.ports['top_met_S'])
+    Bi_current_source << straight_route(pdk, bulk_cs2_right.ports['top_met_N'], bulk_cs1_right.ports['top_met_S'])
    
     ## External o Internal device
 
     # NOTE: unreachable -- every caller passes with_pin=0, and the
-    # pin_label_creation() calls below are missing their leading pdk
+    # create_pin_label() calls below are missing their leading pdk
     # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
 
-        pin_label_creation('CS1_VD2', 'VOUT', 'met3', Bi_current_source)
-        pin_label_creation('CS1_VD1', 'VD1', 'met3', Bi_current_source)
-        pin_label_creation('CS2_VD2', 'VCOMM', 'met3', Bi_current_source)
-        pin_label_creation('CS1_VBIAS', 'VB2', 'met3', Bi_current_source)
-        pin_label_creation('CS2_VBIAS2', 'VB3', 'met3', Bi_current_source)
-        pin_label_creation('CS2_VS2', 'VREF', 'met3', Bi_current_source)
+        create_pin_label('CS1_VD2', 'VOUT', 'met3', Bi_current_source)
+        create_pin_label('CS1_VD1', 'VD1', 'met3', Bi_current_source)
+        create_pin_label('CS2_VD2', 'VCOMM', 'met3', Bi_current_source)
+        create_pin_label('CS1_VBIAS', 'VB2', 'met3', Bi_current_source)
+        create_pin_label('CS2_VBIAS2', 'VB3', 'met3', Bi_current_source)
+        create_pin_label('CS2_VS2', 'VREF', 'met3', Bi_current_source)
 
     component = Component()
     component << Bi_current_source
 
-    filtrar_puertos(Bi_current_source, component, 'CS2_VD2_', 'VOUT_')
-    filtrar_puertos(Bi_current_source, component, 'CS2_VD1_', 'VD1_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_VBIAS_', 'VB2_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_VBIAS2_', 'VB2R_')
-    filtrar_puertos(Bi_current_source, component, 'CS2_VBIAS2_', 'VB3_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_VS2_', 'VREF_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_VD2_', 'VCOMM_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_VD1_', 'VCS1_D1_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_bulk_up_', 'bulk_up_')
-    filtrar_puertos(Bi_current_source, component, 'CS1_bulk_down_', 'bulk_down_')
-    filtrar_puertos(Bi_current_source, component, 'CS2_bulk_up_', 'bulk2_up_')
-    filtrar_puertos(Bi_current_source, component, 'CS2_bulk_down_', 'bulk2_down_')
+    filter_ports(Bi_current_source, component, 'CS2_VD2_', 'VOUT_')
+    filter_ports(Bi_current_source, component, 'CS2_VD1_', 'VD1_')
+    filter_ports(Bi_current_source, component, 'CS1_VBIAS_', 'VB2_')
+    filter_ports(Bi_current_source, component, 'CS1_VBIAS2_', 'VB2R_')
+    filter_ports(Bi_current_source, component, 'CS2_VBIAS2_', 'VB3_')
+    filter_ports(Bi_current_source, component, 'CS1_VS2_', 'VREF_')
+    filter_ports(Bi_current_source, component, 'CS1_VD2_', 'VCOMM_')
+    filter_ports(Bi_current_source, component, 'CS1_VD1_', 'VCS1_D1_')
+    filter_ports(Bi_current_source, component, 'CS1_bulk_up_', 'bulk_up_')
+    filter_ports(Bi_current_source, component, 'CS1_bulk_down_', 'bulk_down_')
+    filter_ports(Bi_current_source, component, 'CS2_bulk_up_', 'bulk2_up_')
+    filter_ports(Bi_current_source, component, 'CS2_bulk_down_', 'bulk2_down_')
     if true_size == 1:
         #horizontal
-        filtrar_puertos(Bi_current_source, component, 'CS1_VS1_T_Hor_', 'VS1_T_Hor_')
-        filtrar_puertos(Bi_current_source, component, 'CS1_VS2_T_Hor_', 'VS2_T_Hor_')
+        filter_ports(Bi_current_source, component, 'CS1_VS1_T_Hor_', 'VS1_T_Hor_')
+        filter_ports(Bi_current_source, component, 'CS1_VS2_T_Hor_', 'VS2_T_Hor_')
         #vertical
-        filtrar_puertos(Bi_current_source, component, 'CS1_VS1_T_Ver_R_', 'VS1_T_Ver_R_')
-        filtrar_puertos(Bi_current_source, component, 'CS1_VS1_T_Ver_L_', 'VS1_T_Ver_L_')
-        filtrar_puertos(Bi_current_source, component, 'CS1_VS2_T_Ver_R_', 'VS2_T_Ver_R_')
-        filtrar_puertos(Bi_current_source, component, 'CS1_VS2_T_Ver_L_', 'VS2_T_Ver_L_')
+        filter_ports(Bi_current_source, component, 'CS1_VS1_T_Ver_R_', 'VS1_T_Ver_R_')
+        filter_ports(Bi_current_source, component, 'CS1_VS1_T_Ver_L_', 'VS1_T_Ver_L_')
+        filter_ports(Bi_current_source, component, 'CS1_VS2_T_Ver_R_', 'VS2_T_Ver_R_')
+        filter_ports(Bi_current_source, component, 'CS1_VS2_T_Ver_L_', 'VS2_T_Ver_L_')
 
     component_centered = center_component_with_ports(pdk, component)
 
@@ -866,35 +866,35 @@ def Pair_bias(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -
     Route_SD = Pair_bias << L_route(pdk, Pair.ports['VS_S'], Tail.ports['VD_E'])    
 
     # NOTE: unreachable -- every caller passes with_pin=0, and the
-    # pin_label_creation() calls below are missing their leading pdk
+    # create_pin_label() calls below are missing their leading pdk
     # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
 
-        pin_label_creation('P1_VGP', 'VGP', 'met3', Pair_bias)
-        pin_label_creation('P1_VGN', 'VGN', 'met3', Pair_bias)
-        pin_label_creation('P1_VD1', 'VDP', 'met3', Pair_bias)
-        pin_label_creation('P1_VD2', 'VDN', 'met3', Pair_bias)
-        pin_label_creation('T1_VG', 'VBIAS', 'met3', Pair_bias)
-        pin_label_creation('T1_VS', 'VREF', 'met3', Pair_bias)
+        create_pin_label('P1_VGP', 'VGP', 'met3', Pair_bias)
+        create_pin_label('P1_VGN', 'VGN', 'met3', Pair_bias)
+        create_pin_label('P1_VD1', 'VDP', 'met3', Pair_bias)
+        create_pin_label('P1_VD2', 'VDN', 'met3', Pair_bias)
+        create_pin_label('T1_VG', 'VBIAS', 'met3', Pair_bias)
+        create_pin_label('T1_VS', 'VREF', 'met3', Pair_bias)
 
     
 
     component = Component()
     component << Pair_bias
 
-    filtrar_puertos(Pair_bias, component, 'P1_VGP_', 'VGP_')
-    filtrar_puertos(Pair_bias, component, 'P1_VGN_', 'VGN_')
-    filtrar_puertos(Pair_bias, component, 'P1_VD1_', 'VDP_')
-    filtrar_puertos(Pair_bias, component, 'P1_VD2_', 'VDN_')
-    filtrar_puertos(Pair_bias, component, 'P1_VBC_D_', 'P_VBC_D_')
-    filtrar_puertos(Pair_bias, component, 'P1_VBC_U_', 'P_VBC_U_')
-    filtrar_puertos(Pair_bias, component, 'T1_VG_', 'VBIAS_')
-    filtrar_puertos(Pair_bias, component, 'T1_VS_', 'VREF_')
-    filtrar_puertos(Pair_bias, component, 'T1_VBC_D_', 'T_VBC_D_')
-    filtrar_puertos(Pair_bias, component, 'T1_VBC_U_', 'T_VBC_U_')
+    filter_ports(Pair_bias, component, 'P1_VGP_', 'VGP_')
+    filter_ports(Pair_bias, component, 'P1_VGN_', 'VGN_')
+    filter_ports(Pair_bias, component, 'P1_VD1_', 'VDP_')
+    filter_ports(Pair_bias, component, 'P1_VD2_', 'VDN_')
+    filter_ports(Pair_bias, component, 'P1_VBC_D_', 'P_VBC_D_')
+    filter_ports(Pair_bias, component, 'P1_VBC_U_', 'P_VBC_U_')
+    filter_ports(Pair_bias, component, 'T1_VG_', 'VBIAS_')
+    filter_ports(Pair_bias, component, 'T1_VS_', 'VREF_')
+    filter_ports(Pair_bias, component, 'T1_VBC_D_', 'T_VBC_D_')
+    filter_ports(Pair_bias, component, 'T1_VBC_U_', 'T_VBC_U_')
     if true_size == 1:
-        filtrar_puertos(Pair_bias, component, 'T1_VS_T_Ver_R_', 'T_VS_T_Ver_R_')
-        filtrar_puertos(Pair_bias, component, 'T1_VS_T_Ver_L_', 'T_VS_T_Ver_L_')
+        filter_ports(Pair_bias, component, 'T1_VS_T_Ver_R_', 'T_VS_T_Ver_R_')
+        filter_ports(Pair_bias, component, 'T1_VS_T_Ver_L_', 'T_VS_T_Ver_L_')
 
     component_centered = center_component_with_ports(pdk, component)
     return component_centered, size_P1, size_T1
@@ -910,9 +910,9 @@ def moscap(pdk,devices_info, matrix):
     moscap = Component()
 
     #Matrix placement
-    config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
+    config = common_centroid_placement(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
                                                               with_tie=devices_info['with_tie'], width1=devices_info['width'], length1=devices_info['length'],
-                                                              fingers1=devices_info['fingers'], matriz=matrix, with_dummy=devices_info['with_dummy'],
+                                                              fingers1=devices_info['fingers'], matrix=matrix, with_dummy=devices_info['with_dummy'],
                                                               width_route_mult=devices_info['width_route_mult'], with_lvt_layer=devices_info['lvt'])
 
     matrix = moscap << config
@@ -929,9 +929,9 @@ def moscap(pdk,devices_info, matrix):
     component = Component()
     component << moscap
 
-    filtrar_puertos(moscap, component, 'A_drain_', 'VD_')
-    filtrar_puertos(moscap, component, 'A_source_', 'VS_')
-    filtrar_puertos(moscap, component, 'A_gate_', 'VG_')
+    filter_ports(moscap, component, 'A_drain_', 'VD_')
+    filter_ports(moscap, component, 'A_source_', 'VS_')
+    filter_ports(moscap, component, 'A_gate_', 'VG_')
 
     return component
 
