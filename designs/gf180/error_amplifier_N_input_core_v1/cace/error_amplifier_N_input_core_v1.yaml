@@ -249,9 +249,12 @@ parameters:
       lvs_errors:
         maximum:
           value: 0
-    tool:
-      netgen_lvs:
-        script: run_project_lvs.tcl
+    # CACE default LVS handling. The former custom driver, scripts/
+    # run_project_lvs.tcl, resolved its netlist paths through CACE_ROOT, which
+    # points one directory above this design, so netgen never found the layout
+    # netlist and the check reported an error instead of a result. The script
+    # itself notes that it offers nothing over the default.
+    tool: netgen_lvs
 
   klayout_drc_feol:
     description: KLayout DRC feol
