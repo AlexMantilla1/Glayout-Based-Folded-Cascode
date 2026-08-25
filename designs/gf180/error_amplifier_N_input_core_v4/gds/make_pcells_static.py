@@ -1,21 +1,14 @@
-import pya
+"""Strip the gdsfactory PCell context information from the generated layout.
+
+Magic and netgen do not consume the context records that gdsfactory embeds, so
+the layout is rewritten without them. The result is the file CACE verifies.
+"""
 import klayout.db as db
 
-ly = pya.Layout()
-ly.read("folded_cascode_core_pcells.gds")
+layout = db.Layout()
+layout.read("error_amplifier_N_input_core_v4_pcells.gds")
 
-"""
-# collect the cells to convert:
-insts_to_convert = []
-for inst in ly.top_cell().each_inst():
-  if inst.is_pcell():
-    insts_to_convert.append(inst)
+options = db.SaveLayoutOptions()
+options.write_context_info = False
 
-for inst in insts_to_convert:
-  inst.convert_to_static()
-"""
-
-ctx = db.SaveLayoutOptions()
-ctx.write_context_info = False
-
-ly.write("folded_cascode_core.gds", ctx)
+layout.write("error_amplifier_N_input_core_v4.gds", options)
