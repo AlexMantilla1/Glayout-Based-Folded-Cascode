@@ -202,29 +202,67 @@ and 101 dB but only 260 kHz of unity-gain bandwidth, v4 the wideband one at
 
 ### 5.4 Post-layout (RCX)
 
-> **PLACEHOLDER** — the post-layout run on the parasitic-extracted netlist is in
-> progress. This section will carry the same table as 5.3 for `-s rcx`, plus the
-> pre- versus post-layout delta on A0, UGB and PM, which is where the routing
-> and device parasitics show up.
+Simulated on the parasitic-extracted netlist, `netlist/rcx/<design>.spice`. A
+single design takes roughly 55 minutes on this machine.
 
 | Parameter | v1 | v2 | v3 | v4 |
 | :--- | ---: | ---: | ---: | ---: |
-| **A0** (dB) | _pending_ | _pending_ | _pending_ | _pending_ |
-| **UGB** | _pending_ | _pending_ | _pending_ | _pending_ |
-| **PM** (°) | _pending_ | _pending_ | _pending_ | _pending_ |
-| **GM** (dB) | _pending_ | _pending_ | _pending_ | _pending_ |
-| **BW** (kHz) | _pending_ | _pending_ | _pending_ | _pending_ |
-| **Power** (µW) | _pending_ | _pending_ | _pending_ | _pending_ |
-| **Output swing** (V) | _pending_ | _pending_ | _pending_ | _pending_ |
-| **Acm** (dB) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | _pending_ | _pending_ |
+| **UGB** | 9.92 / 20.53 / 47.08 MHz ❌ | _pending_ | _pending_ | _pending_ |
+| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | _pending_ | _pending_ |
+| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | _pending_ | _pending_ |
+| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | _pending_ | _pending_ |
+| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | _pending_ | _pending_ |
+| **Vout** (V) | 0.900 ✅ | _pending_ | not in datasheet | _pending_ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | not in datasheet | _pending_ |
+| **Acm** (dB) | −49.86 / −40.68 / −33.46 ✅ | _pending_ | not in datasheet | _pending_ |
+
+> v2, v3 and v4 are still running and will be filled in.
+
+### 5.5 What the layout costs, v1
+
+Comparing 5.3 against 5.4 separates what the parasitics touch from what they do
+not.
+
+| Parameter | Schematic (worst corner) | Post-layout (worst corner) | Change |
+| :--- | ---: | ---: | ---: |
+| A0 | 75.90 dB | 75.92 dB | ≈ 0 |
+| Power (typ) | 192.5 µW | 191.4 µW | ≈ 0 |
+| Output swing | 0.996 V | 0.995 V | ≈ 0 |
+| Acm | −49.87 dB | −49.86 dB | ≈ 0 |
+| **UGB** | 11.15 MHz | **9.92 MHz** | **−11 %** |
+| **PM** | 72.12° | **55.14°** | **−17°** |
+| GM | 14.90 dB | 12.90 dB | −2.0 dB |
+| BW | 1.254 kHz | 1.215 kHz | −3 % |
+
+DC quantities are untouched, which is the expected result: gain, quiescent
+power, swing and common-mode rejection are set by the devices and their
+operating point, and the extracted parasitics are capacitive.
+
+The dynamic behaviour is where the layout is paid for. Routing capacitance adds
+poles inside the loop, so unity-gain bandwidth drops 11 % and phase margin falls
+by 17°. The design absorbs this — 55° still clears its 45° target with room —
+but it is the difference between a schematic that looks comfortable and a
+silicon result that is merely adequate, and it is the reason a schematic-only
+sign-off is not a sign-off.
+
+The consequence lands on UGB: at 9.920 MHz the worst corner sits 0.8 % under the
+10 MHz specification, so v1 fails post-layout on a target it met pre-layout by a
+comfortable margin. Together with the 4 mV output-swing shortfall, v1 has two
+marginal failures, both of which are decisions about whether to move the design
+or the specification.
 
 ---
 
 ## 6. Open items
 
-**v1 misses its output-swing target by 4 mV.** It reaches 0.996 V at the worst
-corner against a 1 V minimum. The failure is real but marginal enough that it is
-worth deciding whether the specification or the design is the thing to move.
+**v1 fails two targets post-layout, both marginally.** Unity-gain bandwidth
+reaches 9.920 MHz at the worst corner against a 10 MHz minimum, 0.8 % short. It
+met that target pre-layout at 11.15 MHz and lost the margin to routing
+capacitance, so this is a layout cost rather than a design shortfall. Output
+swing reaches 0.995 V against a 1 V minimum, 0.5 % short, and misses at both
+levels. Both are close enough that the question is whether to move the design or
+the specification.
 
 **The reported `Acm` is not trustworthy for v2, and doubtful for v4.** v2 gives
 0.000 dB minimum and typical with a maximum of +119.69 dB; a common-mode gain of
