@@ -73,7 +73,7 @@ only_toplevel=false
 value="
 
 *.param TEMPGAUSS = agauss(40, 30, 1)
-*.option terror_amplifier_N_input_v3p = 'TEMPGAUSS'
+*.option terror_amplifier_N_input_v4p = 'TEMPGAUSS'
 
 .param sw_stat_global = 1
 .param sw_stat_mismatch = 1

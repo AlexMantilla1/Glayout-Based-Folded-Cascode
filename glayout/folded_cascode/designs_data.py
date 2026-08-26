@@ -207,86 +207,7 @@ def get_data_design2():
 
 
 def get_data_design3():
-    """Design 3 -- reference variant; matches the values the generators had hard-coded."""
-    return {
-        "bias": {
-            "arrays": [
-                [[1, 2]],
-                [[1, 2]],
-                [[2, 1, 3]],
-                [[1, 2]],
-                [[2, 1]],
-                [[1, 2, 3]],
-                [[3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 3,
-                  3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3]],
-            ],
-            "devices": [
-                {"type": "nfet", "name": "M1", "width": 1.0, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-                {"type": "nfet", "name": "M1", "width": 0.5, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-                {"type": "pfet", "name": "M1", "width": 1.0, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-                {"type": "pfet", "name": "M1", "width": 1.0, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-                {"type": "pfet", "name": "M1", "width": 1.0, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-                {"type": "nfet", "name": "M1", "width": 0.5, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-                {"type": "nfet", "name": "M1", "width": 2.0, "length": 2,
-                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
-                 "with_tie": True, "with_dummy": True, "lvt": False},
-            ],
-        },
-        "core": {
-            "par_bias": {
-                "devices": [
-                    {"type": "nfet", "name": "M1_M2", "width": 2.0, "length": 4.0,
-                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
-                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
-                    {"type": "nfet", "name": "M11", "width": 2.0, "length": 2.0,
-                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
-                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
-                ],
-                "array": [[[1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1],
-                      [2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2],
-                      [1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1]],
-                     [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]],
-            },
-            "bi_current": {
-                "devices": [
-                    {"type": "nfet", "name": "M9_M10", "width": 2.0, "length": 2.0,
-                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
-                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
-                    {"type": "nfet", "name": "M7_M8", "width": 2.0, "length": 2.0,
-                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
-                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
-                ],
-                "array": [[[1, 2], [2, 1]], [[1, 2], [2, 1]]],
-            },
-            "cascode": {
-                "devices": [
-                    {"type": "pfet", "name": "M3_M4", "width": 2.0, "length": 1.0,
-                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
-                     "with_dummy": True, "width_route_mult": 1, "lvt": True},
-                    {"type": "pfet", "name": "M5_M6", "width": 2.0, "length": 1.0,
-                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
-                     "with_dummy": True, "width_route_mult": 1, "lvt": True},
-                ],
-                "array": [[[2, 1], [1, 2]], [[1, 2]]],
-            },
-        },
-    }
-
-
-def get_data_design4():
-    """Design 4 -- most compact variant: 9-finger M7 tail."""
+    """Design 3 -- most compact variant: 9-finger M7 tail."""
     return {
         "bias": {
             "arrays": [
@@ -361,6 +282,85 @@ def get_data_design4():
                      "with_dummy": True, "width_route_mult": 1, "lvt": True},
                 ],
                 "array": [[[1, 2], [2, 1]], [[1, 2, 2, 1], [2, 1, 1, 2]]],
+            },
+        },
+    }
+
+
+def get_data_design4():
+    """Design 4 -- reference variant; matches the values the generators had hard-coded."""
+    return {
+        "bias": {
+            "arrays": [
+                [[1, 2]],
+                [[1, 2]],
+                [[2, 1, 3]],
+                [[1, 2]],
+                [[2, 1]],
+                [[1, 2, 3]],
+                [[3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 3,
+                  3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 1, 1, 2, 2, 3, 3]],
+            ],
+            "devices": [
+                {"type": "nfet", "name": "M1", "width": 1.0, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+                {"type": "nfet", "name": "M1", "width": 0.5, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+                {"type": "pfet", "name": "M1", "width": 1.0, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+                {"type": "pfet", "name": "M1", "width": 1.0, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+                {"type": "pfet", "name": "M1", "width": 1.0, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+                {"type": "nfet", "name": "M1", "width": 0.5, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+                {"type": "nfet", "name": "M1", "width": 2.0, "length": 2,
+                 "width_route_mult": 1, "fingers": 1, "with_substrate_tap": False,
+                 "with_tie": True, "with_dummy": True, "lvt": False},
+            ],
+        },
+        "core": {
+            "par_bias": {
+                "devices": [
+                    {"type": "nfet", "name": "M1_M2", "width": 2.0, "length": 4.0,
+                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
+                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
+                    {"type": "nfet", "name": "M11", "width": 2.0, "length": 2.0,
+                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
+                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
+                ],
+                "array": [[[1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1],
+                      [2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2],
+                      [1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1]],
+                     [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]],
+            },
+            "bi_current": {
+                "devices": [
+                    {"type": "nfet", "name": "M9_M10", "width": 2.0, "length": 2.0,
+                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
+                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
+                    {"type": "nfet", "name": "M7_M8", "width": 2.0, "length": 2.0,
+                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
+                     "with_dummy": True, "width_route_mult": 1, "lvt": False},
+                ],
+                "array": [[[1, 2], [2, 1]], [[1, 2], [2, 1]]],
+            },
+            "cascode": {
+                "devices": [
+                    {"type": "pfet", "name": "M3_M4", "width": 2.0, "length": 1.0,
+                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
+                     "with_dummy": True, "width_route_mult": 1, "lvt": True},
+                    {"type": "pfet", "name": "M5_M6", "width": 2.0, "length": 1.0,
+                     "fingers": 1, "with_substrate_tap": False, "with_tie": True,
+                     "with_dummy": True, "width_route_mult": 1, "lvt": True},
+                ],
+                "array": [[[2, 1], [1, 2]], [[1, 2]]],
             },
         },
     }

@@ -1,6 +1,15 @@
 ---
 #--------------------------------------------------------------
 # CACE circuit characterization file
+#
+# Full electrical set for v3: the AC parameters it already had, plus the
+# DC, output-swing and common-mode blocks that the other three variants
+# carry. Structure follows v4, which shares the 3.3 V supply and the same
+# PVT sweep.
+#
+# Power and Output_swing are measured but not gated: their limits are
+# design targets and none is recorded for v3. Replace the "any" values
+# once the budgets are decided.
 #--------------------------------------------------------------
 
 name: error_amplifier_N_input_v4
@@ -94,7 +103,7 @@ parameters:
         typical:
           value: any
         maximum:
-          value: 1000
+          value: any
       Vout:
         display: Vout
         description: Output voltage
@@ -132,7 +141,7 @@ parameters:
         description: Opamp's DC Gain
         unit: dB
         minimum:
-          value: 50
+          value: 80
         typical:
           value: any
         maximum:
@@ -140,9 +149,9 @@ parameters:
       UGB:
         display: UGB
         description: Unitary Gain Bandwidth
-        unit: MHz
+        unit: kHz
         minimum:
-          value: 20
+          value: 100
         typical:
           value: any
         maximum:
@@ -152,7 +161,7 @@ parameters:
         description: Opamp's Phase Margin
         unit: °
         minimum:
-          value: 50
+          value: 70
         typical:
           value: any
         maximum:
@@ -193,8 +202,7 @@ parameters:
       temperature:
         minimum: -40
         typical: 27
-        maximum: 125
-
+        maximum: 125 
   os_params:
     display: Output Swing Params
     spec:
@@ -203,7 +211,7 @@ parameters:
         description: Output voltage swing.
         unit: V
         minimum:
-          value: 1
+          value: any
         typical:
           value: any
         maximum:
@@ -278,6 +286,7 @@ parameters:
         maximum:
           value: any
     tool: magic_area
+
   magic_drc:
     description: Magic DRC
     display: Magic DRC

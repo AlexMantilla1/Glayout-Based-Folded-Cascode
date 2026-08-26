@@ -18,7 +18,7 @@ than stopping the flow:
 | :--- | :--- | :--- |
 | Datasheet invocation | `paths.root: ..` resolves against the working directory | CACE found neither schematic nor layout and cancelled every parameter |
 | `scripts/run_project_lvs.tcl` | Netlist paths built from `CACE_ROOT`, which points one directory above the design | netgen looked in `designs/gf180/netlist/` and reported an error instead of a verdict |
-| Three schematics | Sub-blocks referenced through an absolute path into `/foss/designs/chipathon_2025/` | xschem netlisted a different project's devices; LVS reported 24 property errors on v3 and v4 |
+| Three schematics | Sub-blocks referenced through an absolute path into `/foss/designs/chipathon_2025/` | xschem netlisted a different project's devices; LVS reported 24 property errors on v4 and v3 |
 | 26 CACE templates | Device under test instantiated as `xschem/<design>.sym`, but CACE copies that symbol flat into the run directory | xschem dropped the instance and netlisted a testbench with no amplifier in it; every AC measurement failed |
 
 With those corrected, all four designs pass physical verification and
@@ -52,7 +52,7 @@ PDK: `gf180mcuD`, at `$PDK_ROOT` (`/foss/pdks` in this container).
 | :--- | :--- | :--- |
 | `cace/<design>.yaml` | Pins, default conditions, offset (Monte Carlo), physical parameters | Datasheet for DRC / LVS / area |
 | `cace/<design>_ac.yaml` | Adds `dc_params`, `ac_params` | Gain, bandwidth, margins, power |
-| `cace/<design>_all.yaml` | Adds `os_params`, `cmrr_params` | Full electrical set. **v3 does not have this file** |
+| `cace/<design>_all.yaml` | Adds `os_params`, `cmrr_params` | Full electrical set; all four variants carry one |
 | `cace/templates/*.sch` | Testbenches: `_CACE_ac`, `_CACE_op`, `_CACE_os`, `_CACE_cmrr`, `_CACE_offset` | Instantiate the DUT, apply stimulus, run `.meas` |
 | `cace/scripts/` | `error_amplifier_offset_postprocess.py` | Post-processing for the Monte Carlo offset |
 | `xschem/<design>.sch`, `.sym` | Top-level schematic and symbol | Source of the schematic netlist |
@@ -160,12 +160,12 @@ All eight blocks are clean.
 | :--- | ---: | ---: | ---: | ---: |
 | v1 | 0 | 0 | 0 | 47473 µm² |
 | v2 | 0 | 0 | 0 | 52336 µm² |
-| v3 | 0 | 0 | 0 | 48191 µm² |
-| v4 | 0 | 0 | 0 | 28487 µm² |
+| v3 | 0 | 0 | 0 | 28487 µm² |
+| v4 | 0 | 0 | 0 | 48191 µm² |
 | core v1 | 0 | — | 0 | 19855 µm² |
 | core v2 | 0 | — | 0 | 15961 µm² |
-| core v3 | 0 | — | 0 | 21950 µm² |
-| core v4 | 0 | — | 0 | 11208 µm² |
+| core v3 | 0 | — | 0 | 11208 µm² |
+| core v4 | 0 | — | 0 | 21950 µm² |
 
 ### 5.2 Supply and PVT sweep
 
@@ -194,15 +194,15 @@ four of them.
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | v1 | 1.8 V | ≥ 70 dB | ≥ 10 MHz | ≥ 50° | ≤ 500 µW | ≥ 1 V |
 | v2 | 1.8 V | ≥ 90 dB | ≥ 100 kHz | ≥ 70° | ≤ 500 µW | ≥ 1 V |
-| v3 | 3.3 V | ≥ 80 dB | ≥ 100 kHz | ≥ 70° | TBD | TBD |
-| v4 | 3.3 V | ≥ 50 dB | ≥ 20 MHz | ≥ 50° | ≤ 1000 µW | ≥ 1 V |
+| v3 | 3.3 V | ≥ 50 dB | ≥ 20 MHz | ≥ 50° | ≤ 1000 µW | ≥ 1 V |
+| v4 | 3.3 V | ≥ 80 dB | ≥ 100 kHz | ≥ 70° | TBD | TBD |
 
-**Phase margin follows the bandwidth target.** The MHz-class variants, v1 and v4,
-are held to 50°; the 100 kHz variants, v2 and v3, to 70°. A faster loop crosses
+**Phase margin follows the bandwidth target.** The MHz-class variants, v1 and v3,
+are held to 50°; the 100 kHz variants, v2 and v4, to 70°. A faster loop crosses
 unity gain where the parasitic poles live, so it cannot be expected to hold the
 same margin as a slow one, and the post-layout results in 5.5 bear that out. The
 earlier limits were set per design without a common rule — 45° for v1 against 80°
-for v2 and v3 — which made v1 the most permissive despite being the second
+for v2 and v4 — which made v1 the most permissive despite being the second
 fastest. Note that the change is not a blanket relaxation: v1 goes from 45° to
 50° and gets stricter.
 
@@ -211,7 +211,7 @@ The core datasheets were brought onto the same rule. All four declare UGB ≥
 identical specs across all four variants, which suggests those were never
 tailored per design.
 
-v3 now measures power and output swing, but no limit is recorded for either, so
+v4 now measures power and output swing, but no limit is recorded for either, so
 they are reported without a verdict. See section 6.
 
 ### 5.4 Schematic level
@@ -220,18 +220,18 @@ Min / typ / max across the 45-point PVT sweep.
 
 | Parameter | v1 (1.8 V) | v2 (1.8 V) | v3 (3.3 V) | v4 (3.3 V) |
 | :--- | ---: | ---: | ---: | ---: |
-| **A0** (dB) | 75.90 / 80.67 / 82.80 ✅ | 97.30 / 100.99 / 103.60 ✅ | 91.48 / 103.74 / 104.95 ✅ | 74.12 / 87.04 / 89.72 ✅ |
-| **UGB** | 11.15 / 23.09 / 53.94 MHz ✅ | 130.0 / 260.2 / 598.7 kHz ✅ | 1452.7 / 2654.1 / 4909.1 kHz ✅ | 25.11 / 39.91 / 71.43 MHz ✅ |
-| **PM** (°) | 72.12 / 73.53 / 75.72 ✅ | 82.70 / 83.66 / 84.29 ✅ | 83.44 / 84.47 / 85.35 ✅ | 76.40 / 77.73 / 78.79 ✅ |
-| **GM** (dB) | 14.90 / 16.45 / 17.90 ✅ | 25.27 / 26.83 / 28.61 ✅ | 23.88 / 25.62 / 27.30 ✅ | 17.39 / 18.95 / 20.70 ✅ |
-| **BW** (kHz) | 1.25 / 2.25 / 4.91 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.009 / 0.017 / 0.079 ✅ | 0.98 / 1.81 / 8.52 ✅ |
-| **Power** (µW) | 92.9 / 192.5 / 458.3 ✅ | 11.0 / 22.3 / 53.1 ✅ | 55.6 / 106.5 / 205.4 — | 239.2 / 453.0 / 852.0 ✅ |
+| **A0** (dB) | 75.90 / 80.67 / 82.80 ✅ | 97.30 / 100.99 / 103.60 ✅ | 74.12 / 87.04 / 89.72 ✅ | 91.48 / 103.74 / 104.95 ✅ |
+| **UGB** | 11.15 / 23.09 / 53.94 MHz ✅ | 130.0 / 260.2 / 598.7 kHz ✅ | 25.11 / 39.91 / 71.43 MHz ✅ | 1452.7 / 2654.1 / 4909.1 kHz ✅ |
+| **PM** (°) | 72.12 / 73.53 / 75.72 ✅ | 82.70 / 83.66 / 84.29 ✅ | 76.40 / 77.73 / 78.79 ✅ | 83.44 / 84.47 / 85.35 ✅ |
+| **GM** (dB) | 14.90 / 16.45 / 17.90 ✅ | 25.27 / 26.83 / 28.61 ✅ | 17.39 / 18.95 / 20.70 ✅ | 23.88 / 25.62 / 27.30 ✅ |
+| **BW** (kHz) | 1.25 / 2.25 / 4.91 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.98 / 1.81 / 8.52 ✅ | 0.009 / 0.017 / 0.079 ✅ |
+| **Power** (µW) | 92.9 / 192.5 / 458.3 ✅ | 11.0 / 22.3 / 53.1 ✅ | 239.2 / 453.0 / 852.0 ✅ | 55.6 / 106.5 / 205.4 — |
 | **Vout** (V) | 0.900 ✅ | 0.900 ✅ | 1.650 ✅ | 1.650 ✅ |
-| **Output swing** (V) | 0.996 / 1.262 / 1.549 ❌ | 1.307 / 1.536 / 1.754 ✅ | 2.215 / 2.703 / 3.166 — | 1.754 / 2.385 / 2.987 ✅ |
+| **Output swing** (V) | 0.996 / 1.262 / 1.549 ❌ | 1.307 / 1.536 / 1.754 ✅ | 1.754 / 2.385 / 2.987 ✅ | 2.215 / 2.703 / 3.166 — |
 | **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
 A dash marks a value measured without a limit to compare it against; see the note
-on v3 in section 6.
+on v4 in section 6.
 
 **Legend.** ✅ meets its target. ⚠️ misses by a margin attributable to the
 automated layout — see 5.6. ❌ misses at both schematic and post-layout level, so
@@ -240,12 +240,12 @@ trusted.
 
 The four designs meet their gain, bandwidth, phase margin and power targets. The
 spread matches the intent: v2 is the low-power, high-gain variant at 22 µW typical
-and 101 dB but only 260 kHz of unity-gain bandwidth, v4 the wideband one at
+and 101 dB but only 260 kHz of unity-gain bandwidth, v3 the wideband one at
 39.9 MHz for 453 µW, v1 the balanced case.
 
 **Acm is marked TBM — to be measured.** The CMRR testbench returns values that
 are not physical: an OTA should show a strongly negative common-mode gain, and
-v2, v3 and v4 do not. What settles it is that v2 and v3 report the *same*
+v2, v4 and v3 do not. What settles it is that v2 and v4 report the *same*
 maximum, +119.690 dB, to the last digit. Two variants with different device
 sizes, different supplies and different bandwidths cannot arrive at an identical
 figure by coincidence; that is a measurement artefact, not a circuit result. See
@@ -259,17 +259,17 @@ itself; running three concurrently starves them and none finishes.
 
 | Parameter | v1 (1.8 V) | v2 (1.8 V) | v3 (3.3 V) | v4 (3.3 V) |
 | :--- | ---: | ---: | ---: | ---: |
-| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | 91.50 / 103.75 / 104.95 ✅ | 74.18 / 87.10 / 89.75 ✅ |
-| **UGB** | 9.92 / 20.53 / 47.08 MHz ⚠️ (−0.8 %) | _pending_ | 1377.2 / 2509.0 / 4626.2 kHz ✅ | 20.88 / 32.85 / 58.57 MHz ✅ |
-| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 67.04 / 69.71 / 72.05 ⚠️ (−2.96°) | 48.34 / 51.45 / 53.45 ⚠️ (−1.66°) |
-| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | 17.99 / 19.40 / 20.84 ✅ | 12.31 / 13.83 / 14.69 ✅ |
-| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.009 / 0.017 / 0.077 ✅ | 0.94 / 1.72 / 8.12 ✅ |
-| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | _pending_ | 237.7 / 449.8 / 842.2 ✅ |
-| **Vout** (V) | 0.900 ✅ | _pending_ | _pending_ | 1.650 ✅ |
-| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | _pending_ | 1.756 / 2.386 / 2.987 ✅ |
+| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | 74.18 / 87.10 / 89.75 ✅ | 91.50 / 103.75 / 104.95 ✅ |
+| **UGB** | 9.92 / 20.53 / 47.08 MHz ⚠️ (−0.8 %) | _pending_ | 20.88 / 32.85 / 58.57 MHz ✅ | 1377.2 / 2509.0 / 4626.2 kHz ✅ |
+| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 48.34 / 51.45 / 53.45 ⚠️ (−1.66°) | 67.04 / 69.71 / 72.05 ⚠️ (−2.96°) |
+| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | 12.31 / 13.83 / 14.69 ✅ | 17.99 / 19.40 / 20.84 ✅ |
+| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.94 / 1.72 / 8.12 ✅ | 0.009 / 0.017 / 0.077 ✅ |
+| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | 237.7 / 449.8 / 842.2 ✅ | _pending_ |
+| **Vout** (V) | 0.900 ✅ | _pending_ | 1.650 ✅ | _pending_ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | 1.756 / 2.386 / 2.987 ✅ | _pending_ |
 | **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
-> v2 has not completed post-layout, and v3 has not been re-run since its full
+> v2 has not completed post-layout, and v4 has not been re-run since its full
 > parameter set was added, so its DC and swing columns are still empty.
 
 ### 5.5 What the layout costs
@@ -305,7 +305,7 @@ comfortable margin. Together with the 4 mV output-swing shortfall, v1 has two
 marginal failures, both of which are decisions about whether to move the design
 or the specification.
 
-**v4 pays considerably more.** It is the wideband variant, and the faster the
+**v3 pays considerably more.** It is the wideband variant, and the faster the
 loop, the closer the parasitic poles sit to the crossover frequency:
 
 | Parameter | Schematic (worst corner) | Post-layout (worst corner) | Change |
@@ -318,7 +318,7 @@ loop, the closer the parasitic poles sit to the crossover frequency:
 | GM | 17.39 dB | 12.31 dB | −5.1 dB |
 
 The same shape as v1 — DC untouched, dynamics degraded — but a much larger bill:
-28° of phase margin against v1's 17°, and 17 % of bandwidth against 11 %. v4
+28° of phase margin against v1's 17°, and 17 % of bandwidth against 11 %. v3
 goes from 76° pre-layout to 48° post-layout and **misses its 50° phase-margin
 target by 1.66°**, while still clearing UGB at 20.88 MHz against 20 MHz.
 
@@ -326,24 +326,24 @@ target by 1.66°**, while still clearing UGB at 20.88 MHz against 20 MHz.
 
 | | UGB typ, schematic | PM worst, schematic | PM worst, post-layout | Change | Target | Verdict |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| v3 | 2.65 MHz | 83.44° | 67.04° | −16.4° | 70° | ⚠️ short by 2.96° |
+| v4 | 2.65 MHz | 83.44° | 67.04° | −16.4° | 70° | ⚠️ short by 2.96° |
 | v1 | 23.09 MHz | 72.12° | 55.14° | −17.0° | 50° | ✅ clears by 5.14° |
-| v4 | 39.91 MHz | 76.40° | 48.34° | −28.1° | 50° | ⚠️ short by 1.66° |
+| v3 | 39.91 MHz | 76.40° | 48.34° | −28.1° | 50° | ⚠️ short by 1.66° |
 
-v4, the fastest variant, clearly pays the most. Beyond that the relationship is
-not a simple function of speed: v1 and v3 lose almost the same amount despite
+v3, the fastest variant, clearly pays the most. Beyond that the relationship is
+not a simple function of speed: v1 and v4 lose almost the same amount despite
 differing by a factor of ten in bandwidth, so the loss depends on how each
 layout is routed and loaded, not on bandwidth alone. Predicting it from one
 variant would have been wrong.
 
 That is the argument for characterizing every variant post-layout rather than
-extrapolating. A schematic-level comparison ranks v4 as more comfortable than v1
+extrapolating. A schematic-level comparison ranks v3 as more comfortable than v1
 on phase margin, 76° against 72°. Post-layout the ranking inverts: v1 holds 55°
-and clears its target, v4 falls to 48° and misses. The variant that looked safer
+and clears its target, v3 falls to 48° and misses. The variant that looked safer
 is the one that fails.
 
 **Relaxing the specification did not clear the shortfalls, it narrowed them.**
-Under the previous limits v3 missed by 12.96° and v4 by 11.66°. Under the
+Under the previous limits v4 missed by 12.96° and v3 by 11.66°. Under the
 bandwidth-based rule the same measurements fall short by 2.96° and 1.66°. Both
 are now close enough to be worth attacking directly rather than treated as a
 structural shortfall. What has not changed is that neither reaches its target, and
@@ -382,8 +382,8 @@ so no amount of layout work addresses them.
 
 ## 6. Open items
 
-**⚠️ v3 and v4 fall short on phase margin post-layout, and v1 on bandwidth.**
-v3 reaches 67.04° against 70°, v4 48.34° against 50°, and v1 9.920 MHz against
+**⚠️ v4 and v3 fall short on phase margin post-layout, and v1 on bandwidth.**
+v4 reaches 67.04° against 70°, v3 48.34° against 50°, and v1 9.920 MHz against
 10 MHz — short by 2.96°, 1.66° and 0.8 %. All three clear their targets
 comfortably at schematic level and give the margin up to layout capacitance, for
 the reasons in 5.6. These are placement and routing work, not circuit work.
@@ -401,11 +401,11 @@ whoever debugs the testbench:
 | :--- | ---: | ---: | ---: |
 | v1 | −49.870 dB | −40.738 dB | −33.677 dB |
 | v2 | 0.000 dB | 0.000 dB | **+119.690 dB** |
-| v3 | 0.000 dB | +82.732 dB | **+119.690 dB** |
-| v4 | −37.272 dB | −19.099 dB | +1.987 dB |
+| v3 | −37.272 dB | −19.099 dB | +1.987 dB |
+| v4 | 0.000 dB | +82.732 dB | **+119.690 dB** |
 
 A positive common-mode gain is not a physical result for an OTA. What makes this
-a measurement problem rather than three bad circuits is that v2 and v3 report an
+a measurement problem rather than three bad circuits is that v2 and v4 report an
 identical maximum, +119.690 dB, to the last digit, despite different device
 sizes, different supplies — 1.8 V against 3.3 V — and bandwidths an order of
 magnitude apart. Identical outputs from different inputs come from the
@@ -423,15 +423,15 @@ beside it is forgotten. Fixing the testbench is left open here, since separating
 a broken measurement from genuinely poor common-mode rejection is a design
 judgement.
 
-**v3 now has an `_all` datasheet.** It previously reported only the AC set, so
+**v4 now has an `_all` datasheet.** It previously reported only the AC set, so
 power, output swing and common-mode gain went unmeasured for that variant. The
-missing blocks were taken from v4, which shares the 3.3 V supply and the same PVT
-sweep, with the templates retargeted at v3.
+missing blocks were taken from v3, which shares the 3.3 V supply and the same PVT
+sweep, with the templates retargeted at v4.
 
-**v3 has no recorded power or output-swing target.** The other three gate power
+**v4 has no recorded power or output-swing target.** The other three gate power
 at 500 µW (1.8 V pair) or 1000 µW (3.3 V pair) and output swing at 1 V. Nothing
-in the repository states what v3 is meant to hit, so both are measured and
-reported without a limit rather than inheriting v4's numbers: a fabricated limit
+in the repository states what v4 is meant to hit, so both are measured and
+reported without a limit rather than inheriting v3's numbers: a fabricated limit
 produces a confident but meaningless verdict. Set them in
 `error_amplifier_N_input_v3_all.yaml`, where they currently read `any`.
 
