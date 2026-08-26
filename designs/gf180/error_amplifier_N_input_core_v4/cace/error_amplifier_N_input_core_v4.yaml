@@ -177,7 +177,7 @@ parameters:
         description: Opamp's Phase Margin
         unit: °
         minimum:
-          value: 45
+          value: 50
         typical:
           value: any
         maximum:
