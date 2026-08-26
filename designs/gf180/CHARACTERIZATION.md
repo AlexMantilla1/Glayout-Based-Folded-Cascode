@@ -167,57 +167,91 @@ All eight blocks are clean.
 | core v3 | 0 | — | 0 | 21950 µm² |
 | core v4 | 0 | — | 0 | 11208 µm² |
 
-### 5.2 Targets
+### 5.2 Supply and PVT sweep
+
+The four variants split into two supply families, and every electrical parameter
+is swept over all combinations of five process corners, three supply voltages
+and three temperatures — 45 simulations per parameter. The min / typ / max
+reported in the tables below are the extremes across that sweep, not a single
+run.
+
+| | VDD nominal | VDD swept | Vref | Corners | Temperature |
+| :--- | ---: | ---: | ---: | :--- | ---: |
+| v1 | 1.8 V | 1.62 / 1.8 / 1.98 V | 1.2 V | ss, sf, fs, ff, typical | −40 / 27 / 125 °C |
+| v2 | 1.8 V | 1.62 / 1.8 / 1.98 V | 1.2 V | ss, sf, fs, ff, typical | −40 / 27 / 125 °C |
+| v3 | 3.3 V | 2.97 / 3.3 / 3.63 V | 1.2 V | ss, sf, fs, ff, typical | −40 / 27 / 125 °C |
+| v4 | 3.3 V | 2.97 / 3.3 / 3.63 V | 1.2 V | ss, sf, fs, ff, typical | −40 / 27 / 125 °C |
+
+The supply also sets the output operating point: `Vout` sits at VDD/2, 0.900 V
+for the 1.8 V pair and 1.650 V for the 3.3 V pair.
+
+### 5.3 Targets
 
 Each variant targets a different operating point, which is the premise of having
 four of them.
 
-| | A0 | UGB | PM | Power | Output swing |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| v1 | ≥ 70 dB | ≥ 10 MHz | ≥ 45° | ≤ 500 µW | ≥ 1 V |
-| v2 | ≥ 90 dB | ≥ 100 kHz | ≥ 80° | ≤ 500 µW | ≥ 1 V |
-| v3 | ≥ 80 dB | ≥ 100 kHz | ≥ 80° | — | — |
-| v4 | ≥ 50 dB | ≥ 20 MHz | ≥ 60° | ≤ 1000 µW | ≥ 1 V |
+| | VDD | A0 | UGB | PM | Power | Output swing |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v1 | 1.8 V | ≥ 70 dB | ≥ 10 MHz | ≥ 45° | ≤ 500 µW | ≥ 1 V |
+| v2 | 1.8 V | ≥ 90 dB | ≥ 100 kHz | ≥ 80° | ≤ 500 µW | ≥ 1 V |
+| v3 | 3.3 V | ≥ 80 dB | ≥ 100 kHz | ≥ 80° | TBD | TBD |
+| v4 | 3.3 V | ≥ 50 dB | ≥ 20 MHz | ≥ 60° | ≤ 1000 µW | ≥ 1 V |
 
-### 5.3 Schematic level
+v3 now measures power and output swing, but no limit is recorded for either, so
+they are reported without a verdict. See section 6.
 
-Min / typ / max across the PVT corners declared in each datasheet.
+### 5.4 Schematic level
 
-| Parameter | v1 | v2 | v3 | v4 |
+Min / typ / max across the 45-point PVT sweep.
+
+| Parameter | v1 (1.8 V) | v2 (1.8 V) | v3 (3.3 V) | v4 (3.3 V) |
 | :--- | ---: | ---: | ---: | ---: |
 | **A0** (dB) | 75.90 / 80.67 / 82.80 ✅ | 97.30 / 100.99 / 103.60 ✅ | 91.48 / 103.74 / 104.95 ✅ | 74.12 / 87.04 / 89.72 ✅ |
 | **UGB** | 11.15 / 23.09 / 53.94 MHz ✅ | 130.0 / 260.2 / 598.7 kHz ✅ | 1452.7 / 2654.1 / 4909.1 kHz ✅ | 25.11 / 39.91 / 71.43 MHz ✅ |
 | **PM** (°) | 72.12 / 73.53 / 75.72 ✅ | 82.70 / 83.66 / 84.29 ✅ | 83.44 / 84.47 / 85.35 ✅ | 76.40 / 77.73 / 78.79 ✅ |
 | **GM** (dB) | 14.90 / 16.45 / 17.90 ✅ | 25.27 / 26.83 / 28.61 ✅ | 23.88 / 25.62 / 27.30 ✅ | 17.39 / 18.95 / 20.70 ✅ |
 | **BW** (kHz) | 1.25 / 2.25 / 4.91 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.009 / 0.017 / 0.079 ✅ | 0.98 / 1.81 / 8.52 ✅ |
-| **Power** (µW) | 92.9 / 192.5 / 458.3 ✅ | 11.0 / 22.3 / 53.1 ✅ | not in datasheet | 239.2 / 453.0 / 852.0 ✅ |
-| **Vout** (V) | 0.900 ✅ | 0.900 ✅ | not in datasheet | 1.650 ✅ |
-| **Output swing** (V) | 0.996 / 1.262 / 1.549 ❌ | 1.307 / 1.536 / 1.754 ✅ | not in datasheet | 1.754 / 2.385 / 2.987 ✅ |
-| **Acm** (dB) | −49.87 / −40.74 / −33.68 ✅ | 0.000 / 0.000 / 119.69 ⚠️ | not in datasheet | −37.27 / −19.10 / 1.99 ⚠️ |
+| **Power** (µW) | 92.9 / 192.5 / 458.3 ✅ | 11.0 / 22.3 / 53.1 ✅ | 55.6 / 106.5 / 205.4 — | 239.2 / 453.0 / 852.0 ✅ |
+| **Vout** (V) | 0.900 ✅ | 0.900 ✅ | 1.650 ✅ | 1.650 ✅ |
+| **Output swing** (V) | 0.996 / 1.262 / 1.549 ❌ | 1.307 / 1.536 / 1.754 ✅ | 2.215 / 2.703 / 3.166 — | 1.754 / 2.385 / 2.987 ✅ |
+| **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
+
+A dash marks a value measured without a limit to compare it against; see the note
+on v3 in section 6.
 
 The four designs meet their gain, bandwidth, phase margin and power targets. The
 spread matches the intent: v2 is the low-power, high-gain variant at 22 µW typical
 and 101 dB but only 260 kHz of unity-gain bandwidth, v4 the wideband one at
 39.9 MHz for 453 µW, v1 the balanced case.
 
-### 5.4 Post-layout (RCX)
+**Acm is marked TBM — to be measured.** The CMRR testbench returns values that
+are not physical: an OTA should show a strongly negative common-mode gain, and
+v2, v3 and v4 do not. What settles it is that v2 and v3 report the *same*
+maximum, +119.690 dB, to the last digit. Two variants with different device
+sizes, different supplies and different bandwidths cannot arrive at an identical
+figure by coincidence; that is a measurement artefact, not a circuit result. See
+section 6.
+
+### 5.5 Post-layout (RCX)
 
 Simulated on the parasitic-extracted netlist, `netlist/rcx/<design>.spice`. A
-single design takes roughly 55 minutes on this machine.
+single design takes roughly 55 minutes on this machine when it has the host to
+itself; running three concurrently starves them and none finishes.
 
-| Parameter | v1 | v2 | v3 | v4 |
+| Parameter | v1 (1.8 V) | v2 (1.8 V) | v3 (3.3 V) | v4 (3.3 V) |
 | :--- | ---: | ---: | ---: | ---: |
 | **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | 91.50 / 103.75 / 104.95 ✅ | 74.18 / 87.10 / 89.75 ✅ |
 | **UGB** | 9.92 / 20.53 / 47.08 MHz ❌ | _pending_ | 1377.2 / 2509.0 / 4626.2 kHz ✅ | 20.88 / 32.85 / 58.57 MHz ✅ |
 | **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 67.04 / 69.71 / 72.05 ❌ | 48.34 / 51.45 / 53.45 ❌ |
 | **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | 17.99 / 19.40 / 20.84 ✅ | 12.31 / 13.83 / 14.69 ✅ |
 | **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.009 / 0.017 / 0.077 ✅ | 0.94 / 1.72 / 8.12 ✅ |
-| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | not in datasheet | 237.7 / 449.8 / 842.2 ✅ |
-| **Vout** (V) | 0.900 ✅ | _pending_ | not in datasheet | 1.650 ✅ |
-| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | not in datasheet | 1.756 / 2.386 / 2.987 ✅ |
-| **Acm** (dB) | −49.86 / −40.68 / −33.46 ✅ | _pending_ | not in datasheet | −34.99 / −18.48 / 2.07 ⚠️ |
+| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | _pending_ | 237.7 / 449.8 / 842.2 ✅ |
+| **Vout** (V) | 0.900 ✅ | _pending_ | _pending_ | 1.650 ✅ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | _pending_ | 1.756 / 2.386 / 2.987 ✅ |
+| **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
-> v2 is still running and will be filled in.
+> v2 has not completed post-layout, and v3 has not been re-run since its full
+> parameter set was added, so its DC and swing columns are still empty.
 
 ### 5.5 What the layout costs
 
@@ -302,18 +336,46 @@ swing reaches 0.995 V against a 1 V minimum, 0.5 % short, and misses at both
 levels. Both are close enough that the question is whether to move the design or
 the specification.
 
-**The reported `Acm` is not trustworthy for v2, and doubtful for v4.** v2 gives
-0.000 dB minimum and typical with a maximum of +119.69 dB; a common-mode gain of
-+119 dB is not a physical result for an OTA, where the figure should be strongly
-negative as it is for v1 at −49.9 to −33.7 dB. v4 reaching +1.99 dB is suspect
-for the same reason. CACE reports both as `Pass` only because the specification
-is `any`, so the anomaly does not surface on its own. The CMRR testbench is the
-first thing to look at; this was left untouched, since telling a broken
-measurement apart from genuinely poor common-mode rejection is a design call.
+**`Acm` is marked TBM across all four variants.** The raw figures, kept here for
+whoever debugs the testbench:
 
-**v3 has no `_all` datasheet**, so it only reports the AC set. Power, output
-swing and CMRR are not measured for that variant. Copying the structure from
-another design would close the gap.
+| | min | typ | max |
+| :--- | ---: | ---: | ---: |
+| v1 | −49.870 dB | −40.738 dB | −33.677 dB |
+| v2 | 0.000 dB | 0.000 dB | **+119.690 dB** |
+| v3 | 0.000 dB | +82.732 dB | **+119.690 dB** |
+| v4 | −37.272 dB | −19.099 dB | +1.987 dB |
+
+A positive common-mode gain is not a physical result for an OTA. What makes this
+a measurement problem rather than three bad circuits is that v2 and v3 report an
+identical maximum, +119.690 dB, to the last digit, despite different device
+sizes, different supplies — 1.8 V against 3.3 V — and bandwidths an order of
+magnitude apart. Identical outputs from different inputs come from the
+instrument, not the thing being measured. The 0.000 dB entries point the same
+way: a common-mode excitation that never reached the input.
+
+`_CACE_cmrr.sch` derives CMRR as Acm/Av, so a testbench that fails to establish
+the common-mode drive gives exactly this signature — a null or saturated
+numerator. That is where to start. CACE reports all four as `Pass` because the
+specification is `any`, so nothing surfaces the anomaly on its own.
+
+The values are withheld from the results tables rather than published with a
+warning, because a number in a results table gets quoted long after the warning
+beside it is forgotten. Fixing the testbench is left open here, since separating
+a broken measurement from genuinely poor common-mode rejection is a design
+judgement.
+
+**v3 now has an `_all` datasheet.** It previously reported only the AC set, so
+power, output swing and common-mode gain went unmeasured for that variant. The
+missing blocks were taken from v4, which shares the 3.3 V supply and the same PVT
+sweep, with the templates retargeted at v3.
+
+**v3 has no recorded power or output-swing target.** The other three gate power
+at 500 µW (1.8 V pair) or 1000 µW (3.3 V pair) and output swing at 1 V. Nothing
+in the repository states what v3 is meant to hit, so both are measured and
+reported without a limit rather than inheriting v4's numbers: a fabricated limit
+produces a confident but meaningless verdict. Set them in
+`error_amplifier_N_input_v3_all.yaml`, where they currently read `any`.
 
 **Monte Carlo offset was not run.** `offset_param` sweeps up to 1000 iterations
 and was left out of this round.
