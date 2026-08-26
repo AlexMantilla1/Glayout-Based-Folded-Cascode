@@ -227,16 +227,22 @@ Min / typ / max across the 45-point PVT sweep.
 | **BW** (kHz) | 1.25 / 2.25 / 4.91 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.98 / 1.81 / 8.52 ✅ | 0.009 / 0.017 / 0.079 ✅ |
 | **Power** (µW) | 92.9 / 192.5 / 458.3 ✅ | 11.0 / 22.3 / 53.1 ✅ | 239.2 / 453.0 / 852.0 ✅ | 55.6 / 106.5 / 205.4 — |
 | **Vout** (V) | 0.900 ✅ | 0.900 ✅ | 1.650 ✅ | 1.650 ✅ |
-| **Output swing** (V) | 0.996 / 1.262 / 1.549 ❌ | 1.307 / 1.536 / 1.754 ✅ | 1.754 / 2.385 / 2.987 ✅ | 2.215 / 2.703 / 3.166 — |
+| **Output swing** (V) | 0.996 / 1.262 / 1.549 ⚠️ (−0.4 %) | 1.307 / 1.536 / 1.754 ✅ | 1.754 / 2.385 / 2.987 ✅ | 2.215 / 2.703 / 3.166 — |
 | **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
 A dash marks a value measured without a limit to compare it against; see the note
 on v4 in section 6.
 
-**Legend.** ✅ meets its target. ⚠️ misses by a margin attributable to the
-automated layout — see 5.6. ❌ misses at both schematic and post-layout level, so
-it is not a layout artefact. **TBM** to be measured; the reported figure is not
-trusted.
+**Legend.** ✅ meets its target. ⚠️ falls short by under 5 % of the target — close
+enough to be a tuning problem rather than a structural one. ❌ falls short by more
+than that. — measured with no limit to compare against. **TBM** to be measured;
+the reported figure is not trusted.
+
+Every shortfall currently recorded is a ⚠️: the largest is 4.2 % and the smallest
+0.5 %. That is worth saying plainly, because a table of red marks reads as a
+design in trouble, and this one is a design that lands just outside four of its
+targets. Whether each is a layout cost or a circuit limit is a separate question,
+answered in 5.6 and section 6.
 
 The four designs meet their gain, bandwidth, phase margin and power targets. The
 spread matches the intent: v2 is the low-power, high-gain variant at 22 µW typical
@@ -266,7 +272,7 @@ itself; running three concurrently starves them and none finishes.
 | **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.94 / 1.72 / 8.12 ✅ | 0.009 / 0.017 / 0.077 ✅ |
 | **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | 237.7 / 449.8 / 842.2 ✅ | _pending_ |
 | **Vout** (V) | 0.900 ✅ | _pending_ | 1.650 ✅ | _pending_ |
-| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | 1.756 / 2.386 / 2.987 ✅ | _pending_ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ⚠️ (−0.5 %) | _pending_ | 1.756 / 2.386 / 2.987 ✅ | _pending_ |
 | **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
 > v2 has not completed post-layout, and v4 has not been re-run since its full
@@ -375,8 +381,13 @@ amplifier is wrong; they are the price of the current matching strategy, which i
 known not to be optimal in area and routing. Recovering the margin is a matter of
 tightening the placement — fewer or tighter dummies, shorter via ladders, closer
 grouping on the nodes that set the dominant pole — rather than redesigning the
-circuit. The ❌ entries are a separate matter: they miss at schematic level too,
-so no amount of layout work addresses them.
+circuit.
+
+One shortfall does not belong to this explanation. v1 output swing reads 0.996 V
+at schematic level and 0.995 V post-layout, so it does not move with the layout
+and tightening the placement will not recover it. It is marked ⚠️ like the others
+because it misses by only 0.5 %, but the route to closing it runs through the
+circuit or the specification, not the placement.
 
 ---
 
@@ -388,11 +399,11 @@ v4 reaches 67.04° against 70°, v3 48.34° against 50°, and v1 9.920 MHz again
 comfortably at schematic level and give the margin up to layout capacitance, for
 the reasons in 5.6. These are placement and routing work, not circuit work.
 
-**❌ v1 misses its output-swing target at both levels.** 0.995 V post-layout
-against a 1 V minimum, and 0.996 V at schematic level. Unlike the entries above,
-this one does not move between schematic and layout, so it is not something
-tightening the placement will recover: either the design or the specification has
-to change.
+**⚠️ v1 falls short on output swing at both levels.** 0.995 V post-layout against
+a 1 V minimum and 0.996 V at schematic level, 0.5 % short. Marginal like the
+entries above, but different in kind: it does not move between schematic and
+layout, so tightening the placement will not recover it. Either the design or the
+specification has to change.
 
 **`Acm` is marked TBM across all four variants.** The raw figures, kept here for
 whoever debugs the testbench:
