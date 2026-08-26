@@ -1,0 +1,274 @@
+# Characterization Report
+
+Verification and characterization of the four folded-cascode OTA variants on
+gf180mcuD.
+
+---
+
+## 1. Summary
+
+Before this run the project had never been verified. The one recorded CACE run,
+`RUN_2025-07-14_18-54-05`, reported `Canceled` for all ten of its parameters and
+produced no data: no DRC verdict, no LVS verdict, no simulated value.
+
+Four broken references were responsible, all of which failed silently rather
+than stopping the flow:
+
+| Where | Problem | Effect |
+| :--- | :--- | :--- |
+| Datasheet invocation | `paths.root: ..` resolves against the working directory | CACE found neither schematic nor layout and cancelled every parameter |
+| `scripts/run_project_lvs.tcl` | Netlist paths built from `CACE_ROOT`, which points one directory above the design | netgen looked in `designs/gf180/netlist/` and reported an error instead of a verdict |
+| Three schematics | Sub-blocks referenced through an absolute path into `/foss/designs/chipathon_2025/` | xschem netlisted a different project's devices; LVS reported 24 property errors on v3 and v4 |
+| 26 CACE templates | Device under test instantiated as `xschem/<design>.sym`, but CACE copies that symbol flat into the run directory | xschem dropped the instance and netlisted a testbench with no amplifier in it; every AC measurement failed |
+
+With those corrected, all four designs pass physical verification and
+characterize across PVT.
+
+---
+
+## 2. Environment
+
+Everything runs inside the IIC-OSIC-TOOLS container, which supplies the PDK and
+the tools. The repository is bind-mounted at `/foss/designs`.
+
+| Tool | Version | Role |
+| :--- | :--- | :--- |
+| CACE | 2.9.0 | Orchestration, PVT sweeps, result collation |
+| ngspice | 46 | Electrical simulation |
+| Magic | 8.3.636 | DRC, layout extraction, area |
+| Netgen | 1.5.318 | LVS |
+| KLayout | 0.30.8 | Vendor sign-off DRC deck, GDS handling |
+| Xschem | 3.4.8 | Schematic capture and netlisting |
+
+PDK: `gf180mcuD`, at `$PDK_ROOT` (`/foss/pdks` in this container).
+
+---
+
+## 3. Files involved
+
+### Per design, under `designs/gf180/error_amplifier_N_input_vN/`
+
+| Path | Contents | Role |
+| :--- | :--- | :--- |
+| `cace/<design>.yaml` | Pins, default conditions, offset (Monte Carlo), physical parameters | Datasheet for DRC / LVS / area |
+| `cace/<design>_ac.yaml` | Adds `dc_params`, `ac_params` | Gain, bandwidth, margins, power |
+| `cace/<design>_all.yaml` | Adds `os_params`, `cmrr_params` | Full electrical set. **v3 does not have this file** |
+| `cace/templates/*.sch` | Testbenches: `_CACE_ac`, `_CACE_op`, `_CACE_os`, `_CACE_cmrr`, `_CACE_offset` | Instantiate the DUT, apply stimulus, run `.meas` |
+| `cace/scripts/` | `error_amplifier_offset_postprocess.py` | Post-processing for the Monte Carlo offset |
+| `xschem/<design>.sch`, `.sym` | Top-level schematic and symbol | Source of the schematic netlist |
+| `gds/<design>_pcells.gds` | Generator output, with gdsfactory PCell context | Symlink to `glayout/folded_cascode/` |
+| `gds/<design>.gds` | Same layout with context stripped by `make_pcells_static.py` | **This is what CACE verifies** |
+
+### Generated during a run (git-ignored)
+
+| Path | Produced by | Used for |
+| :--- | :--- | :--- |
+| `netlist/schematic/<design>.spice` | xschem | Schematic-level simulation, LVS reference |
+| `netlist/layout/<design>.spice` | Magic extraction | LVS comparison |
+| `netlist/rcx/<design>.spice` | Magic extraction with parasitics | Post-layout simulation |
+| `cace/runs/RUN_<timestamp>/` | CACE | Per-parameter logs, testbenches, `.data` files, `summary.md` |
+
+### Shared
+
+| Path | Role |
+| :--- | :--- |
+| `designs/gf180/common/run_klayout_drc.sh` | Runs the vendor DRC deck; see section 4.3 |
+| `glayout/folded_cascode/designs_data.py` | Device sizes and placement matrices for all four variants |
+
+---
+
+## 4. How the simulations were run
+
+### 4.1 Invocation
+
+CACE resolves `paths.root` against the working directory, so it must be launched
+from the `cace/` directory of the design. Running it from anywhere else makes it
+find nothing and cancel every parameter without failing.
+
+```bash
+cd designs/gf180/error_amplifier_N_input_v1/cace
+```
+
+### 4.2 Physical verification
+
+```bash
+cace error_amplifier_N_input_v1.yaml \
+     -p magic_area magic_drc netgen_lvs \
+     -f --no-plot --no-progress-bar --run-path /tmp/cace_v1
+```
+
+| Flag | Why |
+| :--- | :--- |
+| `-p` | Restricts the run to the named parameters; the electrical set is far slower |
+| `-f` | Forces netlist regeneration. Required after regenerating a layout, otherwise CACE reuses whatever is cached under `netlist/` |
+| `--no-plot` | Skips the documentation step, which fails on a PDK path issue unrelated to the checks |
+| `--run-path` | Writes results outside the repository |
+
+### 4.3 KLayout DRC
+
+CACE cannot drive KLayout DRC for gf180: `parameter_klayout_drc.py` only knows
+how to locate a deck for sky130 and ihp-sg13g2, and for any other PDK it leaves
+the path unset and raises. Supplying an explicit `drc_script_path` would put an
+absolute PDK path into the datasheets, which is the same portability problem
+that made three schematics netlist a different project, so the deck is run
+separately:
+
+```bash
+cd designs/gf180
+./common/run_klayout_drc.sh error_amplifier_N_input_v1 full
+```
+
+Modes are `feol`, `beol` and `full` (feol + beol + offgrid). The script resolves
+the deck through `PDK_ROOT` and writes a `.lyrdb` report next to the layout.
+
+### 4.4 Electrical characterization
+
+```bash
+cace error_amplifier_N_input_v1_all.yaml \
+     -p dc_params ac_params os_params cmrr_params \
+     -s schematic \
+     -f --no-plot --no-progress-bar --run-path /tmp/elec_v1
+```
+
+`-s` selects the netlist source: `schematic` for pre-layout, `rcx` for
+post-layout on the parasitic-extracted netlist, or `best` (the default) to
+prefer `rcx` when a layout is available.
+
+Each parameter sweeps the PVT conditions declared in the datasheet, so the
+reported min / typ / max are the extremes across those corners rather than a
+single simulation.
+
+### 4.5 What each parameter set measures
+
+| Set | Measures | Testbench |
+| :--- | :--- | :--- |
+| `dc_params` | `Power`, `Vout` operating point | `_CACE_op.sch` |
+| `ac_params` | `A0` gain, `UGB`, `PM`, `GM`, `BW` | `_CACE_ac.sch` |
+| `os_params` | `Output_swing` | `_CACE_os.sch` |
+| `cmrr_params` | `Acm` common-mode gain | `_CACE_cmrr.sch` |
+| `offset_param` | `Voffset`, Monte Carlo | `_CACE_offset.sch` |
+
+---
+
+## 5. Results
+
+### 5.1 Physical verification
+
+All eight blocks are clean.
+
+| Block | Magic DRC | KLayout DRC (feol+beol+offgrid) | Netgen LVS | Area |
+| :--- | ---: | ---: | ---: | ---: |
+| v1 | 0 | 0 | 0 | 47473 µm² |
+| v2 | 0 | 0 | 0 | 52336 µm² |
+| v3 | 0 | 0 | 0 | 48191 µm² |
+| v4 | 0 | 0 | 0 | 28487 µm² |
+| core v1 | 0 | — | 0 | 19855 µm² |
+| core v2 | 0 | — | 0 | 15961 µm² |
+| core v3 | 0 | — | 0 | 21950 µm² |
+| core v4 | 0 | — | 0 | 11208 µm² |
+
+### 5.2 Targets
+
+Each variant targets a different operating point, which is the premise of having
+four of them.
+
+| | A0 | UGB | PM | Power | Output swing |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| v1 | ≥ 70 dB | ≥ 10 MHz | ≥ 45° | ≤ 500 µW | ≥ 1 V |
+| v2 | ≥ 90 dB | ≥ 100 kHz | ≥ 80° | ≤ 500 µW | ≥ 1 V |
+| v3 | ≥ 80 dB | ≥ 100 kHz | ≥ 80° | — | — |
+| v4 | ≥ 50 dB | ≥ 20 MHz | ≥ 60° | ≤ 1000 µW | ≥ 1 V |
+
+### 5.3 Schematic level
+
+Min / typ / max across the PVT corners declared in each datasheet.
+
+| Parameter | v1 | v2 | v3 | v4 |
+| :--- | ---: | ---: | ---: | ---: |
+| **A0** (dB) | 75.90 / 80.67 / 82.80 ✅ | 97.30 / 100.99 / 103.60 ✅ | 91.48 / 103.74 / 104.95 ✅ | 74.12 / 87.04 / 89.72 ✅ |
+| **UGB** | 11.15 / 23.09 / 53.94 MHz ✅ | 130.0 / 260.2 / 598.7 kHz ✅ | 1452.7 / 2654.1 / 4909.1 kHz ✅ | 25.11 / 39.91 / 71.43 MHz ✅ |
+| **PM** (°) | 72.12 / 73.53 / 75.72 ✅ | 82.70 / 83.66 / 84.29 ✅ | 83.44 / 84.47 / 85.35 ✅ | 76.40 / 77.73 / 78.79 ✅ |
+| **GM** (dB) | 14.90 / 16.45 / 17.90 ✅ | 25.27 / 26.83 / 28.61 ✅ | 23.88 / 25.62 / 27.30 ✅ | 17.39 / 18.95 / 20.70 ✅ |
+| **BW** (kHz) | 1.25 / 2.25 / 4.91 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.009 / 0.017 / 0.079 ✅ | 0.98 / 1.81 / 8.52 ✅ |
+| **Power** (µW) | 92.9 / 192.5 / 458.3 ✅ | 11.0 / 22.3 / 53.1 ✅ | not in datasheet | 239.2 / 453.0 / 852.0 ✅ |
+| **Vout** (V) | 0.900 ✅ | 0.900 ✅ | not in datasheet | 1.650 ✅ |
+| **Output swing** (V) | 0.996 / 1.262 / 1.549 ❌ | 1.307 / 1.536 / 1.754 ✅ | not in datasheet | 1.754 / 2.385 / 2.987 ✅ |
+| **Acm** (dB) | −49.87 / −40.74 / −33.68 ✅ | 0.000 / 0.000 / 119.69 ⚠️ | not in datasheet | −37.27 / −19.10 / 1.99 ⚠️ |
+
+The four designs meet their gain, bandwidth, phase margin and power targets. The
+spread matches the intent: v2 is the low-power, high-gain variant at 22 µW typical
+and 101 dB but only 260 kHz of unity-gain bandwidth, v4 the wideband one at
+39.9 MHz for 453 µW, v1 the balanced case.
+
+### 5.4 Post-layout (RCX)
+
+> **PLACEHOLDER** — the post-layout run on the parasitic-extracted netlist is in
+> progress. This section will carry the same table as 5.3 for `-s rcx`, plus the
+> pre- versus post-layout delta on A0, UGB and PM, which is where the routing
+> and device parasitics show up.
+
+| Parameter | v1 | v2 | v3 | v4 |
+| :--- | ---: | ---: | ---: | ---: |
+| **A0** (dB) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **UGB** | _pending_ | _pending_ | _pending_ | _pending_ |
+| **PM** (°) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **GM** (dB) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **BW** (kHz) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **Power** (µW) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **Output swing** (V) | _pending_ | _pending_ | _pending_ | _pending_ |
+| **Acm** (dB) | _pending_ | _pending_ | _pending_ | _pending_ |
+
+---
+
+## 6. Open items
+
+**v1 misses its output-swing target by 4 mV.** It reaches 0.996 V at the worst
+corner against a 1 V minimum. The failure is real but marginal enough that it is
+worth deciding whether the specification or the design is the thing to move.
+
+**The reported `Acm` is not trustworthy for v2, and doubtful for v4.** v2 gives
+0.000 dB minimum and typical with a maximum of +119.69 dB; a common-mode gain of
++119 dB is not a physical result for an OTA, where the figure should be strongly
+negative as it is for v1 at −49.9 to −33.7 dB. v4 reaching +1.99 dB is suspect
+for the same reason. CACE reports both as `Pass` only because the specification
+is `any`, so the anomaly does not surface on its own. The CMRR testbench is the
+first thing to look at; this was left untouched, since telling a broken
+measurement apart from genuinely poor common-mode rejection is a design call.
+
+**v3 has no `_all` datasheet**, so it only reports the AC set. Power, output
+swing and CMRR are not measured for that variant. Copying the structure from
+another design would close the gap.
+
+**Monte Carlo offset was not run.** `offset_param` sweeps up to 1000 iterations
+and was left out of this round.
+
+**The KLayout `.lyp` lookup needs a container-side symlink.** CACE looks for
+`<PDK>.lyp`, i.e. `gf180mcuD.lyp`, and falls back to a hardcoded `sg13g2.lyp`
+from the IHP PDK. gf180 ships `gf180mcu.lyp`. A symlink bridges it, but it lives
+in the container image and does not survive recreating it.
+
+---
+
+## 7. Reproducing this
+
+```bash
+# physical verification, one design
+cd designs/gf180/error_amplifier_N_input_v1/cace
+cace error_amplifier_N_input_v1.yaml -p magic_area magic_drc netgen_lvs \
+     -f --no-plot --run-path /tmp/cace_v1
+
+# vendor DRC deck
+cd designs/gf180
+./common/run_klayout_drc.sh error_amplifier_N_input_v1 full
+
+# electrical characterization, schematic then post-layout
+cd designs/gf180/error_amplifier_N_input_v1/cace
+cace error_amplifier_N_input_v1_all.yaml \
+     -p dc_params ac_params os_params cmrr_params \
+     -s schematic -f --no-plot --run-path /tmp/elec_v1
+cace error_amplifier_N_input_v1_all.yaml \
+     -p dc_params ac_params os_params cmrr_params \
+     -s rcx -f --no-plot --run-path /tmp/rcx_v1
+```
+
+Layouts are regenerated from `glayout/`; see the top-level README.
