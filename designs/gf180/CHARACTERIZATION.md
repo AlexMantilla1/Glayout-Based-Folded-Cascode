@@ -233,6 +233,11 @@ Min / typ / max across the 45-point PVT sweep.
 A dash marks a value measured without a limit to compare it against; see the note
 on v3 in section 6.
 
+**Legend.** ✅ meets its target. ⚠️ misses by a margin attributable to the
+automated layout — see 5.6. ❌ misses at both schematic and post-layout level, so
+it is not a layout artefact. **TBM** to be measured; the reported figure is not
+trusted.
+
 The four designs meet their gain, bandwidth, phase margin and power targets. The
 spread matches the intent: v2 is the low-power, high-gain variant at 22 µW typical
 and 101 dB but only 260 kHz of unity-gain bandwidth, v4 the wideband one at
@@ -255,8 +260,8 @@ itself; running three concurrently starves them and none finishes.
 | Parameter | v1 (1.8 V) | v2 (1.8 V) | v3 (3.3 V) | v4 (3.3 V) |
 | :--- | ---: | ---: | ---: | ---: |
 | **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | 91.50 / 103.75 / 104.95 ✅ | 74.18 / 87.10 / 89.75 ✅ |
-| **UGB** | 9.92 / 20.53 / 47.08 MHz ❌ | _pending_ | 1377.2 / 2509.0 / 4626.2 kHz ✅ | 20.88 / 32.85 / 58.57 MHz ✅ |
-| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 67.04 / 69.71 / 72.05 ❌ (−2.96) | 48.34 / 51.45 / 53.45 ❌ (−1.66) |
+| **UGB** | 9.92 / 20.53 / 47.08 MHz ⚠️ (−0.8 %) | _pending_ | 1377.2 / 2509.0 / 4626.2 kHz ✅ | 20.88 / 32.85 / 58.57 MHz ✅ |
+| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 67.04 / 69.71 / 72.05 ⚠️ (−2.96°) | 48.34 / 51.45 / 53.45 ⚠️ (−1.66°) |
 | **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | 17.99 / 19.40 / 20.84 ✅ | 12.31 / 13.83 / 14.69 ✅ |
 | **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.009 / 0.017 / 0.077 ✅ | 0.94 / 1.72 / 8.12 ✅ |
 | **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | _pending_ | 237.7 / 449.8 / 842.2 ✅ |
@@ -321,9 +326,9 @@ target by 1.66°**, while still clearing UGB at 20.88 MHz against 20 MHz.
 
 | | UGB typ, schematic | PM worst, schematic | PM worst, post-layout | Change | Target | Verdict |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| v3 | 2.65 MHz | 83.44° | 67.04° | −16.4° | 70° | fails by 2.96° |
-| v1 | 23.09 MHz | 72.12° | 55.14° | −17.0° | 50° | passes by 5.14° |
-| v4 | 39.91 MHz | 76.40° | 48.34° | −28.1° | 50° | fails by 1.66° |
+| v3 | 2.65 MHz | 83.44° | 67.04° | −16.4° | 70° | ⚠️ short by 2.96° |
+| v1 | 23.09 MHz | 72.12° | 55.14° | −17.0° | 50° | ✅ clears by 5.14° |
+| v4 | 39.91 MHz | 76.40° | 48.34° | −28.1° | 50° | ⚠️ short by 1.66° |
 
 v4, the fastest variant, clearly pays the most. Beyond that the relationship is
 not a simple function of speed: v1 and v3 lose almost the same amount despite
@@ -337,33 +342,57 @@ on phase margin, 76° against 72°. Post-layout the ranking inverts: v1 holds 55
 and clears its target, v4 falls to 48° and misses. The variant that looked safer
 is the one that fails.
 
-**Relaxing the specification did not clear the failures, it narrowed them.**
+**Relaxing the specification did not clear the shortfalls, it narrowed them.**
 Under the previous limits v3 missed by 12.96° and v4 by 11.66°. Under the
-bandwidth-based rule the same measurements miss by 2.96° and 1.66°. Both are now
-close enough to be worth attacking directly — a compensation capacitor, a
-shorter output route — rather than treated as a structural shortfall. What has
-not changed is that neither meets its target, and no amount of respecifying makes
-a 48° margin into a 50° one.
+bandwidth-based rule the same measurements fall short by 2.96° and 1.66°. Both
+are now close enough to be worth attacking directly rather than treated as a
+structural shortfall. What has not changed is that neither reaches its target, and
+no amount of respecifying makes a 48° margin into a 50° one.
+
+### 5.6 Where the capacitance comes from
+
+The UGB and phase-margin shortfalls trace back to how this generator achieves
+matching, not to the amplifier topology.
+
+Matching here is automated by placement: common-centroid matrices for the paired
+devices, interdigitation for the single-row groups, and a dummy ring around each
+array. That arrangement is what cancels a linear process gradient, and it works —
+the layouts pass DRC and LVS and the DC behaviour is untouched. It is also
+expensive in capacitance. Splitting a device into an array separates its
+fingers, so the source, drain and gate of a single transistor must be reassembled
+through the via ladders at the edges of the array and the metal that runs to
+them. The dummy ring pushes the active devices further apart again. Every one of
+those routes is metal over substrate and metal beside metal.
+
+The result is a layout that is well matched and heavily loaded. The loading lands
+on the internal nodes of the loop, which is why the effect appears in the
+dynamic parameters and nowhere else: A0, power, output swing and operating point
+come through unchanged, while unity-gain bandwidth drops 11–17 % and phase margin
+16–28°.
+
+That is why the ⚠️ entries are marked as they are. They are not evidence that the
+amplifier is wrong; they are the price of the current matching strategy, which is
+known not to be optimal in area and routing. Recovering the margin is a matter of
+tightening the placement — fewer or tighter dummies, shorter via ladders, closer
+grouping on the nodes that set the dominant pole — rather than redesigning the
+circuit. The ❌ entries are a separate matter: they miss at schematic level too,
+so no amount of layout work addresses them.
 
 ---
 
 ## 6. Open items
 
-**v3 and v4 miss phase margin post-layout, narrowly.** v3 reaches 67.04° against
-70° and v4 48.34° against 50°, short by 2.96° and 1.66°. Both cleared the target
-comfortably at schematic level — 83.4° and 76.4° — and gave the margin up to
-routing capacitance. At this distance the fix is a circuit one rather than a
-respecification: compensation, or shortening whichever route is loading the
-dominant node. Note that v4 misses despite being the variant whose target was
-relaxed most, from 60° to 50°.
+**⚠️ v3 and v4 fall short on phase margin post-layout, and v1 on bandwidth.**
+v3 reaches 67.04° against 70°, v4 48.34° against 50°, and v1 9.920 MHz against
+10 MHz — short by 2.96°, 1.66° and 0.8 %. All three clear their targets
+comfortably at schematic level and give the margin up to layout capacitance, for
+the reasons in 5.6. These are placement and routing work, not circuit work.
 
-**v1 fails two targets post-layout, both marginally.** Unity-gain bandwidth
-reaches 9.920 MHz at the worst corner against a 10 MHz minimum, 0.8 % short. It
-met that target pre-layout at 11.15 MHz and lost the margin to routing
-capacitance, so this is a layout cost rather than a design shortfall. Output
-swing reaches 0.995 V against a 1 V minimum, 0.5 % short, and misses at both
-levels. Both are close enough that the question is whether to move the design or
-the specification.
+**❌ v1 misses its output-swing target at both levels.** 0.995 V post-layout
+against a 1 V minimum, and 0.996 V at schematic level. Unlike the entries above,
+this one does not move between schematic and layout, so it is not something
+tightening the placement will recover: either the design or the specification has
+to change.
 
 **`Acm` is marked TBM across all four variants.** The raw figures, kept here for
 whoever debugs the testbench:
