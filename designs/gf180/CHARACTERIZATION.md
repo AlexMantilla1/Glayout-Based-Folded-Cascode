@@ -207,19 +207,19 @@ single design takes roughly 55 minutes on this machine.
 
 | Parameter | v1 | v2 | v3 | v4 |
 | :--- | ---: | ---: | ---: | ---: |
-| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | _pending_ | _pending_ |
-| **UGB** | 9.92 / 20.53 / 47.08 MHz ❌ | _pending_ | _pending_ | _pending_ |
-| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | _pending_ | _pending_ |
-| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | _pending_ | _pending_ |
-| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | _pending_ | _pending_ |
-| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | _pending_ | _pending_ |
-| **Vout** (V) | 0.900 ✅ | _pending_ | not in datasheet | _pending_ |
-| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | not in datasheet | _pending_ |
-| **Acm** (dB) | −49.86 / −40.68 / −33.46 ✅ | _pending_ | not in datasheet | _pending_ |
+| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | 91.50 / 103.75 / 104.95 ✅ | 74.18 / 87.10 / 89.75 ✅ |
+| **UGB** | 9.92 / 20.53 / 47.08 MHz ❌ | _pending_ | 1377.2 / 2509.0 / 4626.2 kHz ✅ | 20.88 / 32.85 / 58.57 MHz ✅ |
+| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 67.04 / 69.71 / 72.05 ❌ | 48.34 / 51.45 / 53.45 ❌ |
+| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | 17.99 / 19.40 / 20.84 ✅ | 12.31 / 13.83 / 14.69 ✅ |
+| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.009 / 0.017 / 0.077 ✅ | 0.94 / 1.72 / 8.12 ✅ |
+| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | not in datasheet | 237.7 / 449.8 / 842.2 ✅ |
+| **Vout** (V) | 0.900 ✅ | _pending_ | not in datasheet | 1.650 ✅ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ❌ | _pending_ | not in datasheet | 1.756 / 2.386 / 2.987 ✅ |
+| **Acm** (dB) | −49.86 / −40.68 / −33.46 ✅ | _pending_ | not in datasheet | −34.99 / −18.48 / 2.07 ⚠️ |
 
-> v2, v3 and v4 are still running and will be filled in.
+> v2 is still running and will be filled in.
 
-### 5.5 What the layout costs, v1
+### 5.5 What the layout costs
 
 Comparing 5.3 against 5.4 separates what the parasitics touch from what they do
 not.
@@ -251,6 +251,44 @@ The consequence lands on UGB: at 9.920 MHz the worst corner sits 0.8 % under the
 comfortable margin. Together with the 4 mV output-swing shortfall, v1 has two
 marginal failures, both of which are decisions about whether to move the design
 or the specification.
+
+**v4 pays considerably more.** It is the wideband variant, and the faster the
+loop, the closer the parasitic poles sit to the crossover frequency:
+
+| Parameter | Schematic (worst corner) | Post-layout (worst corner) | Change |
+| :--- | ---: | ---: | ---: |
+| A0 | 74.12 dB | 74.18 dB | ≈ 0 |
+| Power (typ) | 453.0 µW | 449.8 µW | ≈ 0 |
+| Output swing | 1.754 V | 1.756 V | ≈ 0 |
+| **UGB** | 25.11 MHz | **20.88 MHz** | **−17 %** |
+| **PM** | 76.40° | **48.34°** | **−28°** |
+| GM | 17.39 dB | 12.31 dB | −5.1 dB |
+
+The same shape as v1 — DC untouched, dynamics degraded — but a much larger bill:
+28° of phase margin against v1's 17°, and 17 % of bandwidth against 11 %. v4
+takes its target from 76° pre-layout to 48° post-layout and **fails its 60°
+phase-margin specification**, while still clearing UGB at 20.88 MHz against
+20 MHz.
+
+**Phase-margin loss across the variants.**
+
+| | UGB typ, schematic | PM worst, schematic | PM worst, post-layout | Change |
+| :--- | ---: | ---: | ---: | ---: |
+| v3 | 2.65 MHz | 83.44° | 67.04° | −16.4° |
+| v1 | 23.09 MHz | 72.12° | 55.14° | −17.0° |
+| v4 | 39.91 MHz | 76.40° | 48.34° | −28.1° |
+
+v4, the fastest variant, clearly pays the most. Beyond that the relationship is
+not a simple function of speed: v1 and v3 lose almost the same amount despite
+differing by a factor of ten in bandwidth, so the loss depends on how each
+layout is routed and loaded, not on bandwidth alone. Predicting it from one
+variant would have been wrong.
+
+That is the argument for characterizing every variant post-layout rather than
+extrapolating. A schematic-level comparison ranks v4 as more comfortable than v1
+on phase margin, 76° against 72°. Post-layout the ranking inverts: v1 holds 55°
+and clears its target, v4 falls to 48° and misses. The variant that looked safer
+is the one that fails.
 
 ---
 
