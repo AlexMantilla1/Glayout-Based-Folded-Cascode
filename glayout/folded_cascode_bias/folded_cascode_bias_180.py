@@ -60,14 +60,14 @@ import copy
 
 # Import custom functions
 from custom_utils import (
-    pin_label_creation,
+    create_pin_label,
     center_component_with_ports,
-    filtrar_puertos,
-    interdigitado_placement_Onchip,
-    interdigitado_cascode_placement_Onchip,
+    filter_ports,
+    interdigitated_placement,
+    interdigitated_cascode_placement,
     layer_pin_and_label,
-    Boundary_layer,
-    power_rails_placement
+    add_boundary_layer,
+    place_power_rails
 )
 
 import gdsfactory as gf
@@ -106,31 +106,31 @@ def Component_Biasing(pdk: MappedPDK,
     # Create the component
     biasing = Component()
 
-    M1_ref = interdigitado_placement_Onchip(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[0]['type'],
+    M1_ref = interdigitated_placement(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[0]['type'],
                                              width=devices_info[0]['width'], length=devices_info[0]['length'], fingers=devices_info[0]['fingers'], 
                                              with_dummy=True, array=arrays_info[0], with_tie=True, with_lvt_layer=devices_info[0]['lvt'], 
                                              output_separation=(separation_interdigitado + offsetM1, separation_interdigitado), routed = True)
     
-    M2_ref = interdigitado_placement_Onchip(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[1]['type'],
+    M2_ref = interdigitated_placement(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[1]['type'],
                                              width=devices_info[1]['width'], length=devices_info[1]['length'], fingers=devices_info[1]['fingers'], 
                                              with_dummy=True, array=arrays_info[1], with_tie=True, with_lvt_layer=devices_info[1]['lvt'], 
                                              output_separation=(separation_interdigitado + offsetM2, separation_interdigitado), routed = True)
 
-    M3_ref = interdigitado_placement_Onchip(pdk, output='via', common_route=(False, True), deviceA_and_B=devices_info[2]['type'],
+    M3_ref = interdigitated_placement(pdk, output='via', common_route=(False, True), deviceA_and_B=devices_info[2]['type'],
                                              width=devices_info[2]['width'], length=devices_info[2]['length'], fingers=devices_info[2]['fingers'], 
                                              with_dummy=True, array=arrays_info[2], with_tie=True, with_lvt_layer=devices_info[2]['lvt'], 
                                              output_separation=(separation_interdigitado + offsetM3, separation_interdigitado), routed = True)
-    M4_ref = interdigitado_placement_Onchip(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[3]['type'],
+    M4_ref = interdigitated_placement(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[3]['type'],
                                              width=devices_info[3]['width'], length=devices_info[3]['length'], fingers=devices_info[3]['fingers'], 
                                              with_dummy=True, array=arrays_info[3], with_tie=True, with_lvt_layer=devices_info[3]['lvt'], 
                                              output_separation=(separation_interdigitado + offsetM4, separation_interdigitado), routed = True)
 
-    M5_ref = interdigitado_placement_Onchip(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[4]['type'],
+    M5_ref = interdigitated_placement(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[4]['type'],
                                              width=devices_info[4]['width'], length=devices_info[4]['length'], fingers=devices_info[4]['fingers'], 
                                              with_dummy=True, array=arrays_info[4], with_tie=True, with_lvt_layer=devices_info[4]['lvt'], 
                                              output_separation=(separation_interdigitado, separation_interdigitado), gate_common=False, routed = False)
     
-    M6_ref = interdigitado_placement_Onchip(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[5]['type'],
+    M6_ref = interdigitated_placement(pdk, output='via', common_route=(False, False), deviceA_and_B=devices_info[5]['type'],
                                              width=devices_info[5]['width'], length=devices_info[5]['length'], fingers=devices_info[5]['fingers'], 
                                              with_dummy=True, array=arrays_info[5], with_tie=True, with_lvt_layer=devices_info[5]['lvt'], 
                                              output_separation=(separation_interdigitado + offsetM6, separation_interdigitado), routed = True)
@@ -379,7 +379,7 @@ def Biasing_generator(pdk,
         index_list.append(indices)
 
     top_components_ref = Component_Biasing(pdk, devices_info, arrays_info, width_route, offset_drc)
-    M7_ref = interdigitado_cascode_placement_Onchip(pdk, output='via', common_route=(False, True), output_separation=(separation_interdigitado, width_route),
+    M7_ref = interdigitated_cascode_placement(pdk, output='via', common_route=(False, True), output_separation=(separation_interdigitado, width_route),
                                                     deviceA_and_B=devices_info[6]['type'], width=devices_info[6]['width'], length=devices_info[6]['length'], 
                                                     fingers=devices_info[6]['fingers'], with_dummy=devices_info[6]['with_dummy'], array=arrays_info[6], 
                                                     with_tie=devices_info[6]['with_tie'], with_lvt_layer=devices_info[6]['lvt'], routed=True)
@@ -532,7 +532,7 @@ def Biasing_generator(pdk,
     rename_ports_by_orientation(biasing_centered)
 
     if with_boundary:
-        Boundary_layer(pdk, biasing_centered)
+        add_boundary_layer(pdk, biasing_centered)
 
     #Rails
     route_list_hor = [['M1_source_'+str(index_list[0][2][0]+1)+'_2_0_route_','VSS'], ['M2_source_'+str(index_list[1][1][0]+1)+'_1_0_route_', 'VSS']]
@@ -563,7 +563,7 @@ def Biasing_generator(pdk,
     if with_rails:
         # Horizontal distribution in met4. label/ports are enabled here so the
         # rails get their VDD/VSS text and expose ports for the vertical pass.
-        power_rails_placement(
+        place_power_rails(
             pdk=pdk,
             component=biasing_centered,
             width=1.2,
@@ -574,14 +574,14 @@ def Biasing_generator(pdk,
         )
 
         # Vertical distribution in met5, tied to the met4 rails just placed.
-        # VDD entries precede VSS ones because power_rails_placement walks the
+        # VDD entries precede VSS ones because place_power_rails walks the
         # list in order when assigning each port to a rail.
         ports_VDD = [n for n in biasing_centered.ports if "VDD" in n and "W" in n]
         ports_VSS = [n for n in biasing_centered.ports if "VSS" in n and "W" in n]
         route_list_ver = [[name[:-1], "VDD"] for name in ports_VDD]
         route_list_ver += [[name[:-1], "VSS"] for name in ports_VSS]
 
-        power_rails_placement(
+        place_power_rails(
             pdk=pdk,
             component=biasing_centered,
             width=1.2,
@@ -596,29 +596,29 @@ def Biasing_generator(pdk,
     component = Component()
     component << biasing_centered
 
-    filtrar_puertos(biasing_centered, component, 'V_REF_', 'VREF_', True)
-    filtrar_puertos(biasing_centered, component, 'V_BIASN1_', 'VBIASN1_', True)
-    filtrar_puertos(biasing_centered, component, 'V_BIASN2_', 'VBIASN2_', True)
-    filtrar_puertos(biasing_centered, component, 'V_BIASP1_', 'VBIASP1_', True)
-    filtrar_puertos(biasing_centered, component, 'V_BIASP2_', 'VBIASP2_', True)
+    filter_ports(biasing_centered, component, 'V_REF_', 'VREF_', True)
+    filter_ports(biasing_centered, component, 'V_BIASN1_', 'VBIASN1_', True)
+    filter_ports(biasing_centered, component, 'V_BIASN2_', 'VBIASN2_', True)
+    filter_ports(biasing_centered, component, 'V_BIASP1_', 'VBIASP1_', True)
+    filter_ports(biasing_centered, component, 'V_BIASP2_', 'VBIASP2_', True)
     for route in route_list_hor:
-        filtrar_puertos(biasing_centered, component, route[0])
+        filter_ports(biasing_centered, component, route[0])
     if with_rails:
-        # These two only exist once power_rails_placement has run: they belong
+        # These two only exist once place_power_rails has run: they belong
         # to the met4 rails themselves, not to the device source taps.
-        filtrar_puertos(biasing_centered, component, 'VDD_2_', 'VDD_P_')
-        filtrar_puertos(biasing_centered, component, 'VSS_1_', 'VSS_P_')
+        filter_ports(biasing_centered, component, 'VDD_2_', 'VDD_P_')
+        filter_ports(biasing_centered, component, 'VSS_1_', 'VSS_P_')
 
     # add the pin and label
     if with_labels:
-        pin_label_creation(pdk, 'VBIASN1', 'VbiasN1', 'met2', component)
-        pin_label_creation(pdk, 'VBIASN2', 'VbiasN2', 'met2', component)
-        pin_label_creation(pdk, 'VREF', 'Vref', 'met2', component)
-        pin_label_creation(pdk, 'VBIASP1', 'VbiasP1', 'met2', component)
-        pin_label_creation(pdk, 'VBIASP2', 'VbiasP2', 'met2', component)
+        create_pin_label(pdk, 'VBIASN1', 'VbiasN1', 'met2', component)
+        create_pin_label(pdk, 'VBIASN2', 'VbiasN2', 'met2', component)
+        create_pin_label(pdk, 'VREF', 'Vref', 'met2', component)
+        create_pin_label(pdk, 'VBIASP1', 'VbiasP1', 'met2', component)
+        create_pin_label(pdk, 'VBIASP2', 'VbiasP2', 'met2', component)
         if with_rails:
-            pin_label_creation(pdk, 'VDD_P', 'VDD', 'met4', component)
-            pin_label_creation(pdk, 'VSS_P', 'VSS', 'met4', component)
+            create_pin_label(pdk, 'VDD_P', 'VDD', 'met4', component)
+            create_pin_label(pdk, 'VSS_P', 'VSS', 'met4', component)
 
     return component_snap_to_grid(component), route_list_hor
 

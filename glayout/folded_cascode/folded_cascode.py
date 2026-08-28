@@ -41,14 +41,14 @@ from glayout.placement.common_centroid_ab_ba import common_centroid_ab_ba
 from typing import Optional, Union, Literal
 
 # Import custom functions (Matrix generator)
-from custom_utils import macro_two_transistor_placement_Onchip
-from custom_utils import pin_label_creation
+from custom_utils import common_centroid_placement
+from custom_utils import create_pin_label
 from custom_utils import center_component_with_ports
-from custom_utils import filtrar_puertos
-from custom_utils import interdigitado_placement_Onchip
-from custom_utils import interdigitado_cascode_placement_Onchip
-from custom_utils import Boundary_layer
-from custom_utils import power_rails_placement
+from custom_utils import filter_ports
+from custom_utils import interdigitated_placement
+from custom_utils import interdigitated_cascode_placement
+from custom_utils import add_boundary_layer
+from custom_utils import place_power_rails
 from folded_cascode_bias_180 import generator_bias
 from folded_cascode_core import generator_core
 import gdsfactory as gf
@@ -114,10 +114,10 @@ def add_top_level_pins(pdk, ota, component):
         (_SUPPLY_NETS, "met4", False),
     ):
         for source, local, _label in nets:
-            filtrar_puertos(ota, component, source, local, verbose)
+            filter_ports(ota, component, source, local, verbose)
         for _source, local, label in nets:
             if label is not None:
-                pin_label_creation(pdk, local[:-1], label, layer, component)
+                create_pin_label(pdk, local[:-1], label, layer, component)
 
 
 def OTA_Main(pdk: MappedPDK, design_info: dict, width_route: float = 1) -> Component:
@@ -232,7 +232,7 @@ def OTA_Main(pdk: MappedPDK, design_info: dict, width_route: float = 1) -> Compo
     OTA_MAIN << L_route(pdk, aux_P2.ports["top_met_N"], Core.ports["P_VbiasP2_E"])
 
     OTA_centered = center_component_with_ports(pdk, OTA_MAIN)
-    boundary = Boundary_layer(pdk, OTA_centered)
+    boundary = add_boundary_layer(pdk, OTA_centered)
     # Rails
     route_list_hor = list()
     route_list_ver = list()
@@ -248,7 +248,7 @@ def OTA_Main(pdk: MappedPDK, design_info: dict, width_route: float = 1) -> Compo
         route[0] = new_name
         route_list_hor.append(route)
 
-    power_rails_placement(
+    place_power_rails(
         pdk=pdk,
         component=OTA_centered,
         width=1.2,
@@ -272,7 +272,7 @@ def OTA_Main(pdk: MappedPDK, design_info: dict, width_route: float = 1) -> Compo
         route.append("VSS")
         route_list_ver.append(route)
 
-    power_rails_placement(
+    place_power_rails(
         pdk=pdk,
         component=OTA_centered,
         width=1.2,

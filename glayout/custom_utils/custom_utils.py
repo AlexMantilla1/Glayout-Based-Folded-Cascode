@@ -7,14 +7,14 @@ and pin labelling.
 
 Placement helpers
 -----------------
-macro_two_transistor_placement_Onchip
+common_centroid_placement
     Two devices across a two-dimensional matrix. Use it when the pair has to be
     common centroid, which is the arrangement that cancels a linear process
     gradient across the die.
-interdigitado_placement_Onchip
+interdigitated_placement
     N devices across a single row, interleaved. Cheaper in area than a full
     centroid arrangement and enough where only first-order matching is needed.
-interdigitado_cascode_placement_Onchip
+interdigitated_cascode_placement
     As above, but the gates are brought out per row, which a cascode stack needs
     because its upper and lower gates sit at different potentials.
 
@@ -25,7 +25,7 @@ the matched devices all see the same surroundings.
 
 Local forks
 -----------
-multiplier() and create_tapring_onchip() are forks of the glayout functions of
+multiplier() and create_tapring() are forks of the glayout functions of
 the same name, not wrappers. multiplier() adds the gate_up / gate_down flags used
 to stagger the gate routing between interleaved devices, and the tap ring fork
 adds the low-Vt implant option. Upstream glayout is not used for these two.
@@ -35,7 +35,7 @@ Port conventions
 Every port is exposed in four orientations, suffixed _N, _S, _E and _W, so a
 caller asks for a prefix and picks the edge that suits its routing. Ports named
 "_T_Hor_" or "_T_Ver_" are different: they describe the real extent of a metal
-route rather than a single point, and exist so power_rails_placement can drop a
+route rather than a single point, and exist so place_power_rails can drop a
 rail onto a source strap without shorting into the routing beneath it. They are
 only emitted when a block is built with true_size enabled.
 """
@@ -80,7 +80,7 @@ import time
 import copy
 
 
-def macro_two_transistor_placement_Onchip(
+def common_centroid_placement(
     pdk: MappedPDK,
     deviceA_and_B: Literal["nfet", "pfet"],
     width_route_mult: float = 1,
@@ -89,7 +89,7 @@ def macro_two_transistor_placement_Onchip(
     width1: float = 1,
     length1: float = 2,
     fingers1: int = 1,
-    matriz: list = [[1, 2, 1], [2, 1, 2]],
+    matrix: list = [[1, 2, 1], [2, 1, 2]],
     with_dummy: bool = False,
     with_lvt_layer: bool = True,
     full_output_size: bool = False,
@@ -109,7 +109,7 @@ def macro_two_transistor_placement_Onchip(
     matriz = Devices array for placement
     with_dummy =  Add dummys around placement
     with_lvt_layer = add lvt layer
-    full_output_size = save the full position of the ports for the power_rails_placement function (A_source_T_, B_source_T_, A_drain_T_, B_drain_T_)
+    full_output_size = save the full position of the ports for the place_power_rails function (A_source_T_, B_source_T_, A_drain_T_, B_drain_T_)
 
     ports (one port for each edge),
     ****NOTE: source is below drain:
@@ -133,11 +133,11 @@ def macro_two_transistor_placement_Onchip(
     if width_route_mult > 5 or width_route_mult < 0:
         raise ValueError("width_route is out of range")
 
-    matplace = Component()
-    matriz = copy.deepcopy(matriz)
+    placement = Component()
+    matrix = copy.deepcopy(matrix)
     enable_B = False
-    for fila in matriz:
-        for transistor in fila:
+    for row in matrix:
+        for transistor in row:
             if transistor == 2:
                 enable_B = True
                 break
@@ -145,19 +145,19 @@ def macro_two_transistor_placement_Onchip(
     # the outside etch differently from those with neighbours on every side,
     # so the ring is sacrificial and keeps the matched devices identical.
     if with_dummy:
-        len_matriz_with_dumys = len(matriz[0]) + 2
-        for row in matriz:
+        len_matriz_with_dumys = len(matrix[0]) + 2
+        for row in matrix:
             row.insert(0, 0)
             row.append(0)
-        matriz.insert(0, [0] * len_matriz_with_dumys)
-        matriz.insert(len(matriz), [0] * len_matriz_with_dumys)
+        matrix.insert(0, [0] * len_matriz_with_dumys)
+        matrix.insert(len(matrix), [0] * len_matriz_with_dumys)
     # Check if rows are are odd or even
-    if (len(matriz)) % 2 == 0:
-        middle_transistor = len(matriz) // 2
+    if (len(matrix)) % 2 == 0:
+        middle_transistor = len(matrix) // 2
         even = True
     else:
         even = False
-    matrizT = [list(fila) for fila in zip(*matriz)]
+    matrix_transposed = [list(row) for row in zip(*matrix)]
     # Overwrite kwargs for needed options
     kwargs["sdlayer"] = "n+s/d" if deviceA_and_B == "nfet" else "p+s/d"
     kwargs["pdk"] = pdk
@@ -213,52 +213,52 @@ def macro_two_transistor_placement_Onchip(
     )
     # Create the array of transistors
     transistors = list()
-    for i in range(len(matriz)):
+    for i in range(len(matrix)):
         transistors_in_row = list()
-        for j in range(len(matriz[i])):
-            if i == 0 or i == len(matriz) - 1:  # first and last row
-                if j == 0 or j == len(matriz[i]) - 1:  # first and last column
+        for j in range(len(matrix[i])):
+            if i == 0 or i == len(matrix) - 1:  # first and last row
+                if j == 0 or j == len(matrix[i]) - 1:  # first and last column
                     # corner transistors
-                    if matriz[i][j] == 0 and i == 0:
+                    if matrix[i][j] == 0 and i == 0:
                         # small dummy
-                        transistors_in_row.append(matplace << dummy_single_down)
-                    elif matriz[i][j] == 0 and i == len(matriz) - 1:
+                        transistors_in_row.append(placement << dummy_single_down)
+                    elif matrix[i][j] == 0 and i == len(matrix) - 1:
                         # small dummy
-                        transistors_in_row.append(matplace << dummy_single_up)
+                        transistors_in_row.append(placement << dummy_single_up)
                     else:
-                        if matriz[i][j] == 1:
-                            transistors_in_row.append(matplace << devA)
-                        elif matriz[i][j] == 2:
-                            transistors_in_row.append(matplace << devB)
+                        if matrix[i][j] == 1:
+                            transistors_in_row.append(placement << devA)
+                        elif matrix[i][j] == 2:
+                            transistors_in_row.append(placement << devB)
                 elif i == 0:  # first row
                     # first row transistors
-                    if matriz[i][j] == 0:
+                    if matrix[i][j] == 0:
                         # dummy
-                        transistors_in_row.append(matplace << devDB)
+                        transistors_in_row.append(placement << devDB)
                     else:
-                        if matriz[i][j] == 1:
-                            transistors_in_row.append(matplace << devA)
-                        elif matriz[i][j] == 2:
-                            transistors_in_row.append(matplace << devB)
+                        if matrix[i][j] == 1:
+                            transistors_in_row.append(placement << devA)
+                        elif matrix[i][j] == 2:
+                            transistors_in_row.append(placement << devB)
                 else:  # last row
                     # last row transistors
-                    if matriz[i][j] == 0:
+                    if matrix[i][j] == 0:
                         # dummy
-                        transistors_in_row.append(matplace << devDT)
+                        transistors_in_row.append(placement << devDT)
                     else:
-                        if matriz[i][j] == 1:
-                            transistors_in_row.append(matplace << devA)
-                        elif matriz[i][j] == 2:
-                            transistors_in_row.append(matplace << devB)
+                        if matrix[i][j] == 1:
+                            transistors_in_row.append(placement << devA)
+                        elif matrix[i][j] == 2:
+                            transistors_in_row.append(placement << devB)
             else:  # middle rows
-                if matriz[i][j] == 0:
+                if matrix[i][j] == 0:
                     # small dummy
-                    transistors_in_row.append(matplace << dummy_single_down)
+                    transistors_in_row.append(placement << dummy_single_down)
                 else:
-                    if matriz[i][j] == 1:
-                        transistors_in_row.append(matplace << devA)
-                    elif matriz[i][j] == 2:
-                        transistors_in_row.append(matplace << devB)
+                    if matrix[i][j] == 1:
+                        transistors_in_row.append(placement << devA)
+                    elif matrix[i][j] == 2:
+                        transistors_in_row.append(placement << devB)
 
         # Add the transistors in the row
         transistors.append(transistors_in_row)
@@ -323,17 +323,17 @@ def macro_two_transistor_placement_Onchip(
                 )
             transistors[i][j].movex(pdk.snap_to_2xgrid(xmove))
             transistors[i][j].movey(pdk.snap_to_2xgrid(ymove))
-            if matriz[i][j] == 0:
-                devletter = "D"
-            elif matriz[i][j] == 1:
-                devletter = "A"
-            elif matriz[i][j] == 2:
-                devletter = "B"
+            if matrix[i][j] == 0:
+                device_letter = "D"
+            elif matrix[i][j] == 1:
+                device_letter = "A"
+            elif matrix[i][j] == 2:
+                device_letter = "B"
 
-            prefix = devletter + "i" + str(int(i)) + "_j" + str(int(j)) + ""
-            matplace.add_ports(transistors[i][j].get_ports_list(), prefix=prefix)
+            prefix = device_letter + "i" + str(int(i)) + "_j" + str(int(j)) + ""
+            placement.add_ports(transistors[i][j].get_ports_list(), prefix=prefix)
 
-    matplace = rename_ports_by_orientation(matplace)
+    placement = rename_ports_by_orientation(placement)
 
     # Define dictionaries to organize ports by type and orientation
     ports_A = {
@@ -362,7 +362,7 @@ def macro_two_transistor_placement_Onchip(
     }
 
     # List of device types and ports to be searched
-    busqueda = [
+    search_targets = [
         ("A", "source"),
         ("A", "drain"),
         ("A", "gate"),
@@ -374,43 +374,43 @@ def macro_two_transistor_placement_Onchip(
         ("D", "gate"),
     ]
     # Cycle through every combination of device and port
-    for dispositivo, puerto in busqueda:
-        for i in range(len(matriz)):  # Iterate over the matrix rows
+    for device, terminal in search_targets:
+        for i in range(len(matrix)):  # Iterate over the matrix rows
             # Get all ports in row i with W and E orientation
-            encontrados_W = [
+            found_west = [
                 name
-                for name in matplace.ports
-                if f"{dispositivo}i{i}" in name
-                and f"{puerto}_W" in name
+                for name in placement.ports
+                if f"{device}i{i}" in name
+                and f"{terminal}_W" in name
                 and "row" not in name
             ]
-            encontrados_E = [
+            found_east = [
                 name
-                for name in matplace.ports
-                if f"{dispositivo}i{i}" in name
-                and f"{puerto}_E" in name
+                for name in placement.ports
+                if f"{device}i{i}" in name
+                and f"{terminal}_E" in name
                 and "row" not in name
             ]
             # Assign the corresponding row only if there are found elements
-            if dispositivo == "A":
-                if encontrados_W:
-                    ports_A[f"{puerto}_W"].append(encontrados_W)
-                if encontrados_E:
-                    ports_A[f"{puerto}_E"].append(encontrados_E)
-            elif dispositivo == "B":
-                if encontrados_W:
-                    ports_B[f"{puerto}_W"].append(encontrados_W)
-                if encontrados_E:
-                    ports_B[f"{puerto}_E"].append(encontrados_E)
-            elif dispositivo == "D":
-                if encontrados_W:
-                    ports_D[f"{puerto}_W"].append(encontrados_W)
-                if encontrados_E:
-                    ports_D[f"{puerto}_E"].append(encontrados_E)
+            if device == "A":
+                if found_west:
+                    ports_A[f"{terminal}_W"].append(found_west)
+                if found_east:
+                    ports_A[f"{terminal}_E"].append(found_east)
+            elif device == "B":
+                if found_west:
+                    ports_B[f"{terminal}_W"].append(found_west)
+                if found_east:
+                    ports_B[f"{terminal}_E"].append(found_east)
+            elif device == "D":
+                if found_west:
+                    ports_D[f"{terminal}_W"].append(found_west)
+                if found_east:
+                    ports_D[f"{terminal}_E"].append(found_east)
 
     # Component centering
     matplace_centered = Component()
-    matplace_ref = matplace_centered << transformed(prec_ref_center(matplace))
+    matplace_ref = matplace_centered << transformed(prec_ref_center(placement))
     matplace_centered.add_ports(matplace_ref.get_ports_list())
     dims = evaluate_bbox(matplace_centered)
     xmove = pdk.snap_to_2xgrid(dims[0] / 2)
@@ -468,7 +468,7 @@ def macro_two_transistor_placement_Onchip(
             2 * (tap_separation + matplace_centered.xmax),
             2 * (tap_separation + matplace_centered.ymax),
         )
-        tapring_ref = matplace_centered << create_tapring_onchip(
+        tapring_ref = matplace_centered << create_tapring(
             pdk,
             enclosed_rectangle=tap_encloses,
             sdlayer=config["sdlayer"],
@@ -489,29 +489,29 @@ def macro_two_transistor_placement_Onchip(
             first_mos_ds_l.layer = [36, 0]
             first_mos_gate = matplace_centered.ports["Di0_j0gate_W"]
             first_mos_gate_R = matplace_centered.ports[
-                "Di0_j" + str(len(matrizT) - 1) + "gate_E"
+                "Di0_j" + str(len(matrix_transposed) - 1) + "gate_E"
             ]
 
             # last row
             last_mos_ds = matplace_centered.ports[
-                "Di" + str(len(matriz) - 1) + "_j0leftsd_array_row0_col0_top_met_W"
+                "Di" + str(len(matrix) - 1) + "_j0leftsd_array_row0_col0_top_met_W"
             ]
             last_mos_ds.layer = [36, 0]
             last_mos_ds_l = matplace_centered.ports[
-                "Di" + str(len(matriz) - 1) + "_j0leftsd_array_row0_col0_top_met_E"
+                "Di" + str(len(matrix) - 1) + "_j0leftsd_array_row0_col0_top_met_E"
             ]
             last_mos_ds_l.layer = [36, 0]
             last_mos_gate = matplace_centered.ports[
-                "Di" + str(len(matriz) - 1) + "_j0gate_W"
+                "Di" + str(len(matrix) - 1) + "_j0gate_W"
             ]
             last_mos_gate_R = matplace_centered.ports[
-                "Di" + str(len(matriz) - 1) + "_j" + str(len(matrizT) - 1) + "gate_E"
+                "Di" + str(len(matrix) - 1) + "_j" + str(len(matrix_transposed) - 1) + "gate_E"
             ]
 
             tie_left_W = matplace_centered.ports["tie_W_array_row0_col0_top_met_W"]
             tie_right = matplace_centered.ports["tie_E_array_row0_col0_top_met_E"]
             width_route_dummy = 1 if width1 >= 1 else width1
-            for i in range(len(matriz)):
+            for i in range(len(matrix)):
                 if i == 0:
                     # First Dummys
                     matplace_centered << straight_route(
@@ -524,7 +524,7 @@ def macro_two_transistor_placement_Onchip(
                         pdk, first_mos_gate_R, tie_left_W
                     )
                     matplace_centered << straight_route(pdk, first_mos_gate, tie_right)
-                elif i == len(matriz) - 1:
+                elif i == len(matrix) - 1:
                     # Last Dummys
                     matplace_centered << straight_route(
                         pdk, last_mos_ds_l, tie_left_W, width=width_route_dummy
@@ -558,7 +558,7 @@ def macro_two_transistor_placement_Onchip(
                         "Di"
                         + str(i)
                         + "_j"
-                        + str(len(matriz[0]) - 1)
+                        + str(len(matrix[0]) - 1)
                         + "leftsd_array_row0_col0_top_met_W"
                     ].layer = [36, 0]
                     matplace_centered << straight_route(
@@ -567,7 +567,7 @@ def macro_two_transistor_placement_Onchip(
                             "Di"
                             + str(i)
                             + "_j"
-                            + str(len(matriz[0]) - 1)
+                            + str(len(matrix[0]) - 1)
                             + "leftsd_array_row0_col0_top_met_W"
                         ],
                         tie_right,
@@ -581,7 +581,7 @@ def macro_two_transistor_placement_Onchip(
                     matplace_centered << straight_route(
                         pdk,
                         matplace_centered.ports[
-                            "Di" + str(i) + "_j" + str(len(matriz[0]) - 1) + "gate_W"
+                            "Di" + str(i) + "_j" + str(len(matrix[0]) - 1) + "gate_W"
                         ],
                         tie_right,
                     )
@@ -607,7 +607,7 @@ def macro_two_transistor_placement_Onchip(
                 2 * (substrate_tap_separation + matplace_centered.xmax),
                 2 * (substrate_tap_separation + matplace_centered.ymax),
             )
-            ringtoadd = create_tapring_onchip(
+            ringtoadd = create_tapring(
                 pdk,
                 enclosed_rectangle=substrate_tap_encloses,
                 sdlayer=config["substrate_tap_layer"],
@@ -656,15 +656,15 @@ def macro_two_transistor_placement_Onchip(
     via_met12 = list()
     via_met23 = list()
     # check if center up and center down transistor are different size
-    center_transistor = (len(matriz) // 2, len(matriz) // 2 - 1)
-    up_transistors = matriz[center_transistor[0]]
-    down_transistors = matriz[center_transistor[1]]
-    no_dummys_up = [x for x in up_transistors if x != 0]
-    no_dummys_down = [x for x in down_transistors if x != 0]
+    center_transistor = (len(matrix) // 2, len(matrix) // 2 - 1)
+    up_transistors = matrix[center_transistor[0]]
+    down_transistors = matrix[center_transistor[1]]
+    actives_up = [x for x in up_transistors if x != 0]
+    actives_down = [x for x in down_transistors if x != 0]
 
-    if all(x == 1 for x in no_dummys_down) and all(x == 2 for x in no_dummys_up):
+    if all(x == 1 for x in actives_down) and all(x == 2 for x in actives_up):
         not_middle = True
-    elif all(x == 2 for x in no_dummys_down) and all(x == 1 for x in no_dummys_up):
+    elif all(x == 2 for x in actives_down) and all(x == 1 for x in actives_up):
         not_middle = True
     else:
         not_middle = False
@@ -676,7 +676,7 @@ def macro_two_transistor_placement_Onchip(
     elif even and not_middle == False:
         ypos = 0
     else:
-        center_transistor = len(matriz) // 2
+        center_transistor = len(matrix) // 2
         if with_dummy:
             ypos = (
                 matplace_centered.ports[
@@ -686,13 +686,13 @@ def macro_two_transistor_placement_Onchip(
                 + 1 * pdk.get_grule("met2")["min_separation"]
             )
         else:
-            if matriz[center_transistor][0] == 1:
+            if matrix[center_transistor][0] == 1:
                 devletter_center = "A"
                 ypos = (
                     evaluate_bbox(devA)[1] / 2
                     + 1 * pdk.get_grule("met2")["min_separation"]
                 )
-            elif matriz[center_transistor][0] == 2:
+            elif matrix[center_transistor][0] == 2:
                 devletter_center = "B"
                 ypos = (
                     evaluate_bbox(devB)[1] / 2
@@ -949,11 +949,11 @@ def macro_two_transistor_placement_Onchip(
         filtros = ["A_source_", "A_gate_", "A_drain_"]
     # Filter only the ones you need (by name, coordinates, etc.)
     selected_ports = dict()
-    for filtro in filtros:
-        buscar_w = filtro + "bottom_met_W"
-        buscar_e = filtro + "bottom_met_E"
-        buscar_n = filtro + "top_met_N"
-        buscar_s = filtro + "top_met_S"
+    for prefix in filtros:
+        buscar_w = prefix + "bottom_met_W"
+        buscar_e = prefix + "bottom_met_E"
+        buscar_n = prefix + "top_met_N"
+        buscar_s = prefix + "top_met_S"
         selected_ports = {
             name: port
             for name, port in all_ports.items()
@@ -963,7 +963,7 @@ def macro_two_transistor_placement_Onchip(
             or buscar_s in name
         }
         for name, port in selected_ports.items():
-            new_name = filtro + name[-1]  # Add prefix
+            new_name = prefix + name[-1]  # Add prefix
             component.add_port(
                 new_name,
                 port.center,
@@ -973,7 +973,7 @@ def macro_two_transistor_placement_Onchip(
                 port_type="electrical",
             )
     if with_tie:
-        buscar = [
+        targets = [
             "tie_N_top_met_W",
             "tie_N_top_met_N",
             "tie_N_top_met_E",
@@ -992,16 +992,16 @@ def macro_two_transistor_placement_Onchip(
             "tie_W_top_met_S",
         ]
         selected_ports = dict()
-        for busqueda in buscar:
+        for search_targets in targets:
             new_port = {
                 name: port
                 for name, port in all_ports.items()
-                if busqueda in name and "row" not in name
+                if search_targets in name and "row" not in name
             }
             selected_ports.update(new_port)
         for name, port in selected_ports.items():
-            posicion = {"N": "up", "S": "down", "E": "right", "W": "left"}
-            new_name = "bulk_" + posicion[name[4]] + "_" + name[-1]
+            side_names = {"N": "up", "S": "down", "E": "right", "W": "left"}
+            new_name = "bulk_" + side_names[name[4]] + "_" + name[-1]
             component.add_port(
                 new_name,
                 port.center,
@@ -1154,7 +1154,7 @@ def macro_two_transistor_placement_Onchip(
     return component_snap_to_grid(component)
 
 
-def interdigitado_placement_Onchip(
+def interdigitated_placement(
     pdk: MappedPDK,
     deviceA_and_B: Literal["nfet", "pfet"],
     output: Literal["metal", "via"] = "metal",
@@ -1208,7 +1208,7 @@ def interdigitado_placement_Onchip(
     bulk_left_... all edges
     bulk_right_... all edges
     """
-    interdigitado = Component()
+    placement = Component()
     array = copy.deepcopy(array)
     max_output = max(array[0])
     # Add dummys to array
@@ -1219,7 +1219,7 @@ def interdigitado_placement_Onchip(
         array_column = [[0] + row + [0] for row in array]
 
         array = [horizontal] + array_column + [horizontal]
-    arrayT = [list(fila) for fila in zip(*array)]
+    arrayT = [list(row) for row in zip(*array)]
     # Multiplier's arguments
     kwargs["sdlayer"] = "n+s/d" if deviceA_and_B == "nfet" else "p+s/d"
     kwargs["pdk"] = pdk
@@ -1283,51 +1283,51 @@ def interdigitado_placement_Onchip(
                     # corner transistors
                     if array[i][j] == 0 and i == 0:
                         # small dummy
-                        transistors_in_row.append(interdigitado << dummy_single_down)
+                        transistors_in_row.append(placement << dummy_single_down)
                     elif array[i][j] == 0 and i == len(array) - 1:
                         # small dummy
-                        transistors_in_row.append(interdigitado << dummy_single_up)
+                        transistors_in_row.append(placement << dummy_single_up)
                     else:
                         if gate_common:
-                            transistors_in_row.append(interdigitado << reference)
+                            transistors_in_row.append(placement << reference)
                         else:
                             transistors_in_row.append(
-                                interdigitado << reference[array[i][j] - 1]
+                                placement << reference[array[i][j] - 1]
                             )
                 elif i == 0:  # first row
                     # first row transistors
                     if array[i][j] == 0:
                         # dummy
-                        transistors_in_row.append(interdigitado << dummy_down)
+                        transistors_in_row.append(placement << dummy_down)
                     else:
                         if gate_common:
-                            transistors_in_row.append(interdigitado << reference)
+                            transistors_in_row.append(placement << reference)
                         else:
                             transistors_in_row.append(
-                                interdigitado << reference[array[i][j] - 1]
+                                placement << reference[array[i][j] - 1]
                             )
                 else:  # last row
                     # last row transistors
                     if array[i][j] == 0:
                         # dummy
-                        transistors_in_row.append(interdigitado << dummy_up)
+                        transistors_in_row.append(placement << dummy_up)
                     else:
                         if gate_common:
-                            transistors_in_row.append(interdigitado << reference)
+                            transistors_in_row.append(placement << reference)
                         else:
                             transistors_in_row.append(
-                                interdigitado << reference[array[i][j] - 1]
+                                placement << reference[array[i][j] - 1]
                             )
             else:  # middle rows
                 if array[i][j] == 0:
                     # small dummy
-                    transistors_in_row.append(interdigitado << dummy_single_up)
+                    transistors_in_row.append(placement << dummy_single_up)
                 else:
                     if gate_common:
-                        transistors_in_row.append(interdigitado << reference)
+                        transistors_in_row.append(placement << reference)
                     else:
                         transistors_in_row.append(
-                            interdigitado << reference[array[i][j] - 1]
+                            placement << reference[array[i][j] - 1]
                         )
         # Add the transistors in the row
         transistors.append(transistors_in_row)
@@ -1381,13 +1381,13 @@ def interdigitado_placement_Onchip(
                 xmove += (size_transistor[0] + pre_last_size[0]) / 2 + min_separation_x
             transistors[i][j].movex(pdk.snap_to_2xgrid(round(xmove, 2)))
             transistors[i][j].movey(pdk.snap_to_2xgrid(round(ymove, 2)))
-            interdigitado.add_ports(
+            placement.add_ports(
                 transistors[i][j].get_ports_list(),
                 prefix=str(i) + str(j) + "_" + str(array[i][j]) + "_",
             )
 
     # Center the component
-    interdigitado = center_component_with_ports(pdk, interdigitado)
+    placement = center_component_with_ports(pdk, placement)
     ##RINGS
     # Define configurations according to transistor type
     device_config = {
@@ -1420,10 +1420,10 @@ def interdigitado_placement_Onchip(
         ]
 
         tap_encloses = (
-            2 * (tap_separation + interdigitado.xmax),
-            2 * (tap_separation + interdigitado.ymax),
+            2 * (tap_separation + placement.xmax),
+            2 * (tap_separation + placement.ymax),
         )
-        tapring_ref = interdigitado << create_tapring_onchip(
+        tapring_ref = placement << create_tapring(
             pdk,
             enclosed_rectangle=tap_encloses,
             sdlayer=config["sdlayer"],
@@ -1431,65 +1431,65 @@ def interdigitado_placement_Onchip(
             vertical_glayer=tie_layers[1],
             with_lvt_layer=with_lvt_layer,
         )
-        interdigitado.add_ports(tapring_ref.get_ports_list(), prefix="tie_")
+        placement.add_ports(tapring_ref.get_ports_list(), prefix="tie_")
         if with_dummy:
             # first row
-            first_mos_ds = interdigitado.ports["00_0_leftsd_array_row0_col0_top_met_W"]
+            first_mos_ds = placement.ports["00_0_leftsd_array_row0_col0_top_met_W"]
             first_mos_ds.layer = [36, 0]
-            first_mos_ds_l = interdigitado.ports[
+            first_mos_ds_l = placement.ports[
                 "00_0_leftsd_array_row0_col0_top_met_E"
             ]
             first_mos_ds_l.layer = [36, 0]
-            first_mos_gate = interdigitado.ports["00_0_gate_W"]
-            first_mos_gate_R = interdigitado.ports[
+            first_mos_gate = placement.ports["00_0_gate_W"]
+            first_mos_gate_R = placement.ports[
                 "0" + str(len(arrayT) - 1) + "_0_gate_E"
             ]
 
             # last row
-            last_mos_ds = interdigitado.ports[
+            last_mos_ds = placement.ports[
                 str(len(array) - 1) + "0_0_leftsd_array_row0_col0_top_met_W"
             ]
             last_mos_ds.layer = [36, 0]
-            last_mos_ds_l = interdigitado.ports[
+            last_mos_ds_l = placement.ports[
                 str(len(array) - 1) + "0_0_leftsd_array_row0_col0_top_met_E"
             ]
             last_mos_ds_l.layer = [36, 0]
-            last_mos_gate = interdigitado.ports[str(len(array) - 1) + "0_0_gate_W"]
-            last_mos_gate_R = interdigitado.ports[
+            last_mos_gate = placement.ports[str(len(array) - 1) + "0_0_gate_W"]
+            last_mos_gate_R = placement.ports[
                 str(len(array) - 1) + str(len(arrayT) - 1) + "_0_gate_E"
             ]
 
-            tie_left_W = interdigitado.ports["tie_W_array_row0_col0_top_met_W"]
-            tie_right = interdigitado.ports["tie_E_array_row0_col0_top_met_E"]
+            tie_left_W = placement.ports["tie_W_array_row0_col0_top_met_W"]
+            tie_right = placement.ports["tie_E_array_row0_col0_top_met_E"]
             width_route_dummy = 1 if width >= 1 else width
             for i in range(len(array)):
                 if i == 0:
                     # First Dummys
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, first_mos_ds_l, tie_left_W, width=width_route_dummy
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, first_mos_ds, tie_right, width=width_route_dummy
                     )
-                    interdigitado << straight_route(pdk, first_mos_gate_R, tie_left_W)
-                    interdigitado << straight_route(pdk, first_mos_gate, tie_right)
+                    placement << straight_route(pdk, first_mos_gate_R, tie_left_W)
+                    placement << straight_route(pdk, first_mos_gate, tie_right)
                 elif i == len(array) - 1:
                     # Last Dummys
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, last_mos_ds_l, tie_left_W, width=width_route_dummy
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, last_mos_ds, tie_right, width=width_route_dummy
                     )
-                    interdigitado << straight_route(pdk, last_mos_gate_R, tie_left_W)
-                    interdigitado << straight_route(pdk, last_mos_gate, tie_right)
+                    placement << straight_route(pdk, last_mos_gate_R, tie_left_W)
+                    placement << straight_route(pdk, last_mos_gate, tie_right)
                 else:
-                    interdigitado.ports[
+                    placement.ports[
                         str(i) + "0_0_" + "row0_col0_rightsd_array_row0_col0_top_met_E"
                     ].layer = [36, 0]
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[
+                        placement.ports[
                             str(i)
                             + "0_0_"
                             + "row0_col0_rightsd_array_row0_col0_top_met_E"
@@ -1497,14 +1497,14 @@ def interdigitado_placement_Onchip(
                         tie_left_W,
                         width=width_route_dummy,
                     )
-                    interdigitado.ports[
+                    placement.ports[
                         str(i)
                         + str(len(array[0]) - 1)
                         + "_0_leftsd_array_row0_col0_top_met_W"
                     ].layer = [36, 0]
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[
+                        placement.ports[
                             str(i)
                             + str(len(array[0]) - 1)
                             + "_0_leftsd_array_row0_col0_top_met_W"
@@ -1512,14 +1512,14 @@ def interdigitado_placement_Onchip(
                         tie_right,
                         width=width_route_dummy,
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[str(i) + "0_0_gate_E"],
+                        placement.ports[str(i) + "0_0_gate_E"],
                         tie_left_W,
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[
+                        placement.ports[
                             str(i) + str(len(array[0]) - 1) + "_0_gate_W"
                         ],
                         tie_right,
@@ -1528,16 +1528,16 @@ def interdigitado_placement_Onchip(
     # Add well
     if deviceA_and_B == "pfet":
         # Add well
-        interdigitado.add_padding(
+        placement.add_padding(
             layers=(pdk.get_glayer(config["well_layer"]),),
             default=pdk.get_grule(config["well_layer"], "active_tap")["min_enclosure"],
         )
 
         # Adding taps on the perimeter
-        interdigitado = add_ports_perimeter(
-            interdigitado, layer=pdk.get_glayer(config["well_layer"]), prefix="well_"
+        placement = add_ports_perimeter(
+            placement, layer=pdk.get_glayer(config["well_layer"]), prefix="well_"
         )
-    dims_post_tie = evaluate_bbox(interdigitado)
+    dims_post_tie = evaluate_bbox(placement)
 
     # Add substrate tap if necessary
     if deviceA_and_B == "pfet":
@@ -1546,10 +1546,10 @@ def interdigitado_placement_Onchip(
                 "min_separation"
             ]
             substrate_tap_encloses = (
-                2 * (substrate_tap_separation + interdigitado.xmax),
-                2 * (substrate_tap_separation + interdigitado.ymax),
+                2 * (substrate_tap_separation + placement.xmax),
+                2 * (substrate_tap_separation + placement.ymax),
             )
-            ringtoadd = create_tapring_onchip(
+            ringtoadd = create_tapring(
                 pdk,
                 enclosed_rectangle=substrate_tap_encloses,
                 sdlayer=config["substrate_tap_layer"],
@@ -1557,13 +1557,13 @@ def interdigitado_placement_Onchip(
                 vertical_glayer="met1",
                 with_lvt_layer=False,
             )
-            tapring_ref = interdigitado << ringtoadd
-            interdigitado.add_ports(
+            tapring_ref = placement << ringtoadd
+            placement.add_ports(
                 tapring_ref.get_ports_list(), prefix="substratetap_"
             )
     # Output port
     T_not_dummy = 0
-    size_interdigitado = evaluate_bbox(interdigitado)
+    size_interdigitado = evaluate_bbox(placement)
 
     for i in range(len(array)):
         for j in range(len(array[i])):
@@ -1571,18 +1571,18 @@ def interdigitado_placement_Onchip(
                 continue
             else:
                 T_not_dummy += 1
-                port_reference_top = interdigitado.ports[
+                port_reference_top = placement.ports[
                     str(i) + str(j) + "_" + str(array[i][j]) + "_leftsd_top_met_N"
                 ]
-                port_reference_bottom = interdigitado.ports[
+                port_reference_bottom = placement.ports[
                     str(i) + str(j) + "_" + str(array[i][j]) + "_leftsd_top_met_S"
                 ]
                 port_referenceg_left = (
-                    interdigitado.ports["11_" + str(array[1][1]) + "_gate_W"]
+                    placement.ports["11_" + str(array[1][1]) + "_gate_W"]
                     if with_dummy
-                    else interdigitado.ports["00_" + str(array[0][0]) + "_gate_W"]
+                    else placement.ports["00_" + str(array[0][0]) + "_gate_W"]
                 )
-                port_referenceg_right = interdigitado.ports[
+                port_referenceg_right = placement.ports[
                     str(i) + str(j) + "_" + str(array[i][j]) + "_gate_E"
                 ]
                 # port_reference_top.width = port_reference_bottom.width
@@ -1600,7 +1600,7 @@ def interdigitado_placement_Onchip(
                 drain = 0
                 source = 0
                 for k in range(fingers + 1):
-                    salidas_row.append(interdigitado << output_port)
+                    salidas_row.append(placement << output_port)
                     reference = (
                         port_reference_top if k % 2 == 0 else port_reference_bottom
                     )
@@ -1633,7 +1633,7 @@ def interdigitado_placement_Onchip(
                         output_port_name = "e4" if output == "metal" else "top_met_S"
 
                     # print(salidas_row[-1].get_ports_list())
-                    route = interdigitado << straight_route(
+                    route = placement << straight_route(
                         pdk,
                         salidas_row[-1].ports[output_port_name],
                         reference,
@@ -1657,15 +1657,15 @@ def interdigitado_placement_Onchip(
                         + str(source)
                         + "_"
                     )
-                    interdigitado.add_ports(
+                    placement.add_ports(
                         salidas_row[-1].get_ports_list(), prefix=prefix
                     )
-                    interdigitado.add_ports(route.get_ports_list(), prefix=prefix)
+                    placement.add_ports(route.get_ports_list(), prefix=prefix)
                     if k == fingers:
                         break
                     drain += 1 if k % 2 == 0 else 0
                     source += 1 if k % 2 == 1 else 0
-                    port_reference_top = interdigitado.ports[
+                    port_reference_top = placement.ports[
                         str(i)
                         + str(j)
                         + "_"
@@ -1674,7 +1674,7 @@ def interdigitado_placement_Onchip(
                         + str(k)
                         + "_rightsd_top_met_S"
                     ]
-                    port_reference_bottom = interdigitado.ports[
+                    port_reference_bottom = placement.ports[
                         str(i)
                         + str(j)
                         + "_"
@@ -1686,7 +1686,7 @@ def interdigitado_placement_Onchip(
     if gate_common:
         salidas_gate = list()
         for i in range(2):
-            salidas_gate.append(interdigitado << output_port)
+            salidas_gate.append(placement << output_port)
             referenceg = port_referenceg_left if i == 0 else port_referenceg_right
             xmove = pdk.snap_to_2xgrid(
                 size_interdigitado[0] / 2 + size_output[0] / 2 + min_separation_met3
@@ -1697,17 +1697,17 @@ def interdigitado_placement_Onchip(
             salidas_gate[-1].movex(round(xmove, 2))
             salidas_gate[-1].movey(round(ymove, 2))
             prefix = "gate1_" if i == 0 else "gate2_"
-            interdigitado.add_ports(salidas_gate[-1].get_ports_list(), prefix=prefix)
-        interdigitado = rename_ports_by_orientation(interdigitado)
+            placement.add_ports(salidas_gate[-1].get_ports_list(), prefix=prefix)
+        placement = rename_ports_by_orientation(placement)
         ports_gate = (
             ["gate2_E", "gate1_W"]
             if output == "metal"
             else ["gate2_bottom_met_E", "gate1_bottom_met_W"]
         )
-        interdigitado << straight_route(
+        placement << straight_route(
             pdk,
-            interdigitado.ports[ports_gate[0]],
-            interdigitado.ports[ports_gate[1]],
+            placement.ports[ports_gate[0]],
+            placement.ports[ports_gate[1]],
             glayer1="met2",
             glayer2="met2",
         )
@@ -1729,28 +1729,28 @@ def interdigitado_placement_Onchip(
                 if positions[transistor][0] == positions[transistor][1]:
                     continue
                 if output == "via":
-                    firts_port_drain = interdigitado.ports[
+                    firts_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_bottom_met_W"
                     ]
-                    last_port_drain = interdigitado.ports[
+                    last_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][1])
                         + "_"
                         + str(array_busqueda[positions[transistor][1]])
                         + "_0_bottom_met_E"
                     ]
-                    firts_port_source = interdigitado.ports[
+                    firts_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_bottom_met_W"
                     ]
-                    last_port_source = interdigitado.ports[
+                    last_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][1])
                         + "_"
@@ -1758,28 +1758,28 @@ def interdigitado_placement_Onchip(
                         + "_0_bottom_met_E"
                     ]
                 else:
-                    firts_port_drain = interdigitado.ports[
+                    firts_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_W"
                     ]
-                    last_port_drain = interdigitado.ports[
+                    last_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][1])
                         + "_"
                         + str(array_busqueda[positions[transistor][1]])
                         + "_0_E"
                     ]
-                    firts_port_source = interdigitado.ports[
+                    firts_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_W"
                     ]
-                    last_port_source = interdigitado.ports[
+                    last_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][1])
                         + "_"
@@ -1788,7 +1788,7 @@ def interdigitado_placement_Onchip(
                     ]
                 # route ports
                 routes.append(
-                    interdigitado
+                    placement
                     << straight_route(
                         pdk,
                         firts_port_drain,
@@ -1797,7 +1797,7 @@ def interdigitado_placement_Onchip(
                     )
                 )
                 routes.append(
-                    interdigitado
+                    placement
                     << straight_route(
                         pdk,
                         firts_port_source,
@@ -1806,10 +1806,10 @@ def interdigitado_placement_Onchip(
                     )
                 )
                 # save ports
-                interdigitado.add_ports(
+                placement.add_ports(
                     routes[-2].ports, prefix="route_drain_" + str(transistor) + "_"
                 )
-                interdigitado.add_ports(
+                placement.add_ports(
                     routes[-1].ports, prefix="route_source_" + str(transistor) + "_"
                 )
                 ports_routed.append("route_drain_" + str(transistor) + "_route_")
@@ -1819,13 +1819,13 @@ def interdigitado_placement_Onchip(
 
     # Save ports
     component = Component()
-    component << interdigitado
-    all_ports = interdigitado.ports
+    component << placement
+    all_ports = placement.ports
 
     ports = list()
 
     if with_tie:
-        buscar = [
+        targets = [
             "tie_N_top_met_W",
             "tie_N_top_met_N",
             "tie_N_top_met_E",
@@ -1844,16 +1844,16 @@ def interdigitado_placement_Onchip(
             "tie_W_top_met_S",
         ]
         selected_ports = dict()
-        for busqueda in buscar:
+        for search_targets in targets:
             new_port = {
                 name: port
                 for name, port in all_ports.items()
-                if busqueda in name and "row" not in name
+                if search_targets in name and "row" not in name
             }
             selected_ports.update(new_port)
         for name, port in selected_ports.items():
-            posicion = {"N": "up", "S": "down", "E": "right", "W": "left"}
-            new_name = "bulk_" + posicion[name[4]] + "_" + name[-1]
+            side_names = {"N": "up", "S": "down", "E": "right", "W": "left"}
+            new_name = "bulk_" + side_names[name[4]] + "_" + name[-1]
             component.add_port(
                 new_name,
                 port.center,
@@ -1863,12 +1863,12 @@ def interdigitado_placement_Onchip(
                 port_type="electrical",
             )
 
-    interdigitado = rename_ports_by_orientation(interdigitado)
+    placement = rename_ports_by_orientation(placement)
 
     if routed:
         for i in range(len(ports_routed)):
-            filtrar_puertos(
-                interdigitado, component, ports_routed[i], name_ports_routed[i]
+            filter_ports(
+                placement, component, ports_routed[i], name_ports_routed[i]
             )
 
     ports = list()
@@ -2009,7 +2009,7 @@ def interdigitado_placement_Onchip(
         name.append("gate1_")
         name.append("gate2_")
     else:
-        all_ports = interdigitado.ports
+        all_ports = placement.ports
         selected_ports = {
             name: port
             for name, port in all_ports.items()
@@ -2029,7 +2029,7 @@ def interdigitado_placement_Onchip(
         # ports.append
     # Add ports to component
     for i in range(len(ports)):
-        filtrar_puertos(interdigitado, component, ports[i], name[i])
+        filter_ports(placement, component, ports[i], name[i])
     # port name format
     # source/drain + position + type transistor + output number(if there are more than one finger)
     # port name format common gate
@@ -2041,7 +2041,7 @@ def interdigitado_placement_Onchip(
     return component_snap_to_grid(component)  # return interdigitado
 
 
-def interdigitado_cascode_placement_Onchip(
+def interdigitated_cascode_placement(
     pdk: MappedPDK,
     deviceA_and_B: Literal["nfet", "pfet"],
     output: Literal["metal", "via"] = "metal",
@@ -2090,7 +2090,7 @@ def interdigitado_cascode_placement_Onchip(
     bulk_left_... all edges
     bulk_right_... all edges
     """
-    interdigitado = Component()
+    placement = Component()
     max_array = max(array[0])
     array = copy.deepcopy(array)
     if output != "metal" and output != "via":
@@ -2105,7 +2105,7 @@ def interdigitado_cascode_placement_Onchip(
         array_column = [[0] + row + [0] for row in array]
 
         array = [horizontal] + array_column + [horizontal]
-    arrayT = [list(fila) for fila in zip(*array)]
+    arrayT = [list(row) for row in zip(*array)]
     # Multiplier's arguments
     kwargs["sdlayer"] = "n+s/d" if deviceA_and_B == "nfet" else "p+s/d"
     kwargs["pdk"] = pdk
@@ -2144,32 +2144,32 @@ def interdigitado_cascode_placement_Onchip(
                     # corner transistors
                     if array[i][j] == 0 and i == 0:
                         # small dummy
-                        transistors_in_row.append(interdigitado << dummy_single_down)
+                        transistors_in_row.append(placement << dummy_single_down)
                     elif array[i][j] == 0 and i == len(array) - 1:
                         # small dummy
-                        transistors_in_row.append(interdigitado << dummy_single_up)
+                        transistors_in_row.append(placement << dummy_single_up)
                     else:
-                        transistors_in_row.append(interdigitado << reference)
+                        transistors_in_row.append(placement << reference)
                 elif i == 0:  # first row
                     # first row transistors
                     if array[i][j] == 0:
                         # dummy
-                        transistors_in_row.append(interdigitado << dummy_down)
+                        transistors_in_row.append(placement << dummy_down)
                     else:
-                        transistors_in_row.append(interdigitado << reference)
+                        transistors_in_row.append(placement << reference)
                 else:  # last row
                     # last row transistors
                     if array[i][j] == 0:
                         # dummy
-                        transistors_in_row.append(interdigitado << dummy_up)
+                        transistors_in_row.append(placement << dummy_up)
                     else:
-                        transistors_in_row.append(interdigitado << reference)
+                        transistors_in_row.append(placement << reference)
             else:  # middle rows
                 if array[i][j] == 0:
                     # small dummy
-                    transistors_in_row.append(interdigitado << dummy_single_up)
+                    transistors_in_row.append(placement << dummy_single_up)
                 else:
-                    transistors_in_row.append(interdigitado << reference)
+                    transistors_in_row.append(placement << reference)
         # Add the transistors in the row
         transistors.append(transistors_in_row)
     min_separation_x = pdk.get_grule("p+s/d")["min_separation"] + 0.01
@@ -2227,12 +2227,12 @@ def interdigitado_cascode_placement_Onchip(
             transistors[i][j].movex(pdk.snap_to_2xgrid(round(xmove, 2)))
             transistors[i][j].movey(pdk.snap_to_2xgrid(round(ymove, 2)))
 
-            interdigitado.add_ports(
+            placement.add_ports(
                 transistors[i][j].get_ports_list(),
                 prefix=str(i) + str(j) + "_" + str(array[i][j]) + "_",
             )
     # Center the component
-    interdigitado = center_component_with_ports(pdk, interdigitado)
+    placement = center_component_with_ports(pdk, placement)
     ##RINGS
     # Define configurations according to transistor type
     device_config = {
@@ -2265,10 +2265,10 @@ def interdigitado_cascode_placement_Onchip(
         ]
 
         tap_encloses = (
-            2 * (tap_separation + interdigitado.xmax),
-            2 * (tap_separation + interdigitado.ymax),
+            2 * (tap_separation + placement.xmax),
+            2 * (tap_separation + placement.ymax),
         )
-        tapring_ref = interdigitado << create_tapring_onchip(
+        tapring_ref = placement << create_tapring(
             pdk,
             enclosed_rectangle=tap_encloses,
             sdlayer=config["sdlayer"],
@@ -2276,65 +2276,65 @@ def interdigitado_cascode_placement_Onchip(
             vertical_glayer=tie_layers[1],
             with_lvt_layer=with_lvt_layer,
         )
-        interdigitado.add_ports(tapring_ref.get_ports_list(), prefix="tie_")
+        placement.add_ports(tapring_ref.get_ports_list(), prefix="tie_")
         if with_dummy:
             # first row
-            first_mos_ds = interdigitado.ports["00_0_leftsd_array_row0_col0_top_met_W"]
+            first_mos_ds = placement.ports["00_0_leftsd_array_row0_col0_top_met_W"]
             first_mos_ds.layer = [36, 0]
-            first_mos_ds_l = interdigitado.ports[
+            first_mos_ds_l = placement.ports[
                 "00_0_leftsd_array_row0_col0_top_met_E"
             ]
             first_mos_ds_l.layer = [36, 0]
-            first_mos_gate = interdigitado.ports["00_0_gate_W"]
-            first_mos_gate_R = interdigitado.ports[
+            first_mos_gate = placement.ports["00_0_gate_W"]
+            first_mos_gate_R = placement.ports[
                 "0" + str(len(arrayT) - 1) + "_0_gate_E"
             ]
 
             # last row
-            last_mos_ds = interdigitado.ports[
+            last_mos_ds = placement.ports[
                 str(len(array) - 1) + "0_0_leftsd_array_row0_col0_top_met_W"
             ]
             last_mos_ds.layer = [36, 0]
-            last_mos_ds_l = interdigitado.ports[
+            last_mos_ds_l = placement.ports[
                 str(len(array) - 1) + "0_0_leftsd_array_row0_col0_top_met_E"
             ]
             last_mos_ds_l.layer = [36, 0]
-            last_mos_gate = interdigitado.ports[str(len(array) - 1) + "0_0_gate_W"]
-            last_mos_gate_R = interdigitado.ports[
+            last_mos_gate = placement.ports[str(len(array) - 1) + "0_0_gate_W"]
+            last_mos_gate_R = placement.ports[
                 str(len(array) - 1) + str(len(arrayT) - 1) + "_0_gate_E"
             ]
 
-            tie_left_W = interdigitado.ports["tie_W_array_row0_col0_top_met_W"]
-            tie_right = interdigitado.ports["tie_E_array_row0_col0_top_met_E"]
+            tie_left_W = placement.ports["tie_W_array_row0_col0_top_met_W"]
+            tie_right = placement.ports["tie_E_array_row0_col0_top_met_E"]
             width_route_dummy = 1 if width >= 1 else width
             for i in range(len(array)):
                 if i == 0:
                     # First Dummys
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, first_mos_ds_l, tie_left_W, width=width_route_dummy
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, first_mos_ds, tie_right, width=width_route_dummy
                     )
-                    interdigitado << straight_route(pdk, first_mos_gate_R, tie_left_W)
-                    interdigitado << straight_route(pdk, first_mos_gate, tie_right)
+                    placement << straight_route(pdk, first_mos_gate_R, tie_left_W)
+                    placement << straight_route(pdk, first_mos_gate, tie_right)
                 elif i == len(array) - 1:
                     # Last Dummys
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, last_mos_ds_l, tie_left_W, width=width_route_dummy
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk, last_mos_ds, tie_right, width=width_route_dummy
                     )
-                    interdigitado << straight_route(pdk, last_mos_gate_R, tie_left_W)
-                    interdigitado << straight_route(pdk, last_mos_gate, tie_right)
+                    placement << straight_route(pdk, last_mos_gate_R, tie_left_W)
+                    placement << straight_route(pdk, last_mos_gate, tie_right)
                 else:
-                    interdigitado.ports[
+                    placement.ports[
                         str(i) + "0_0_" + "row0_col0_rightsd_array_row0_col0_top_met_E"
                     ].layer = [36, 0]
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[
+                        placement.ports[
                             str(i)
                             + "0_0_"
                             + "row0_col0_rightsd_array_row0_col0_top_met_E"
@@ -2342,14 +2342,14 @@ def interdigitado_cascode_placement_Onchip(
                         tie_left_W,
                         width=width_route_dummy,
                     )
-                    interdigitado.ports[
+                    placement.ports[
                         str(i)
                         + str(len(array[0]) - 1)
                         + "_0_leftsd_array_row0_col0_top_met_W"
                     ].layer = [36, 0]
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[
+                        placement.ports[
                             str(i)
                             + str(len(array[0]) - 1)
                             + "_0_leftsd_array_row0_col0_top_met_W"
@@ -2357,30 +2357,30 @@ def interdigitado_cascode_placement_Onchip(
                         tie_right,
                         width=width_route_dummy,
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[str(i) + "0_0_gate_E"],
+                        placement.ports[str(i) + "0_0_gate_E"],
                         tie_left_W,
                     )
-                    interdigitado << straight_route(
+                    placement << straight_route(
                         pdk,
-                        interdigitado.ports[
+                        placement.ports[
                             str(i) + str(len(array[0]) - 1) + "_0_gate_W"
                         ],
                         tie_right,
                     )
     if deviceA_and_B == "pfet":
         # Add well
-        interdigitado.add_padding(
+        placement.add_padding(
             layers=(pdk.get_glayer(config["well_layer"]),),
             default=pdk.get_grule(config["well_layer"], "active_tap")["min_enclosure"],
         )
 
         # Adding taps on the perimeter
-        interdigitado = add_ports_perimeter(
-            interdigitado, layer=pdk.get_glayer(config["well_layer"]), prefix="well_"
+        placement = add_ports_perimeter(
+            placement, layer=pdk.get_glayer(config["well_layer"]), prefix="well_"
         )
-    dims_post_tie = evaluate_bbox(interdigitado)
+    dims_post_tie = evaluate_bbox(placement)
 
     # Add substrate tap if necessary
     if deviceA_and_B == "pfet":
@@ -2389,10 +2389,10 @@ def interdigitado_cascode_placement_Onchip(
                 "min_separation"
             ]
             substrate_tap_encloses = (
-                2 * (substrate_tap_separation + interdigitado.xmax),
-                2 * (substrate_tap_separation + interdigitado.ymax),
+                2 * (substrate_tap_separation + placement.xmax),
+                2 * (substrate_tap_separation + placement.ymax),
             )
-            ringtoadd = create_tapring_onchip(
+            ringtoadd = create_tapring(
                 pdk,
                 enclosed_rectangle=substrate_tap_encloses,
                 sdlayer=config["substrate_tap_layer"],
@@ -2400,12 +2400,12 @@ def interdigitado_cascode_placement_Onchip(
                 vertical_glayer="met1",
                 with_lvt_layer=False,
             )
-            tapring_ref = interdigitado << ringtoadd
-            interdigitado.add_ports(
+            tapring_ref = placement << ringtoadd
+            placement.add_ports(
                 tapring_ref.get_ports_list(), prefix="substratetap_"
             )
     # Outputs and routing
-    size_interdigitado = evaluate_bbox(interdigitado)
+    size_interdigitado = evaluate_bbox(placement)
     T_not_dummy = 0
     up = False
     down = False
@@ -2432,18 +2432,18 @@ def interdigitado_cascode_placement_Onchip(
             else:
                 T_not_dummy += 1
                 size_transistor = evaluate_bbox(transistors[i][j])
-                port_reference_top = interdigitado.ports[
+                port_reference_top = placement.ports[
                     str(i) + str(j) + "_" + str(array[i][j]) + "_leftsd_top_met_S"
                 ]
-                port_reference_bottom = interdigitado.ports[
+                port_reference_bottom = placement.ports[
                     str(i) + str(j) + "_" + str(array[i][j]) + "_leftsd_top_met_N"
                 ]
                 port_referenceg_left = (
-                    interdigitado.ports["11_" + str(array[1][1]) + "_gate_W"]
+                    placement.ports["11_" + str(array[1][1]) + "_gate_W"]
                     if with_dummy
-                    else interdigitado.ports["00_" + str(array[0][0]) + "_gate_W"]
+                    else placement.ports["00_" + str(array[0][0]) + "_gate_W"]
                 )
-                port_referenceg_right = interdigitado.ports[
+                port_referenceg_right = placement.ports[
                     str(i) + str(j) + "_" + str(array[i][j]) + "_gate_E"
                 ]
                 rect = rectangle(
@@ -2474,7 +2474,7 @@ def interdigitado_cascode_placement_Onchip(
                 for k in range(fingers + 1):
                     if up and k % 2 == 0:
                         # print('placement up')
-                        salidas_row.append(interdigitado << output_port)
+                        salidas_row.append(placement << output_port)
                         reference = port_reference_top
                         xmove = port_reference_top.center[0]
                         salidas_row[-1].movex(pdk.snap_to_2xgrid(round(xmove, 2)))
@@ -2496,7 +2496,7 @@ def interdigitado_cascode_placement_Onchip(
                         salidas_row[-1].movey(pdk.snap_to_2xgrid(ymove))
                         output_port_name = "e2" if output == "metal" else "top_met_S"
                         # print(salidas_row[-1].get_ports_list())
-                        route = interdigitado << straight_route(
+                        route = placement << straight_route(
                             pdk,
                             salidas_row[-1].ports[output_port_name],
                             reference,
@@ -2512,15 +2512,15 @@ def interdigitado_cascode_placement_Onchip(
                             + str(drain)
                             + "_"
                         )
-                        interdigitado.add_ports(
+                        placement.add_ports(
                             salidas_row[-1].get_ports_list(), prefix=prefix
                         )
-                        interdigitado.add_ports(route.get_ports_list(), prefix=prefix)
+                        placement.add_ports(route.get_ports_list(), prefix=prefix)
                         drain += 1
                     elif up and k % 2 == 1:
                         # print(k,'ruteo')
                         # print('no break')
-                        middle_port.append(interdigitado << via_hor)
+                        middle_port.append(placement << via_hor)
                         move_middle_port = [
                             port_ruteo_top.center[0],
                             port_gate_top.center[1]
@@ -2534,10 +2534,10 @@ def interdigitado_cascode_placement_Onchip(
                             array[i][j] - 1
                         )
                         middle_port[-1].movey(pdk.snap_to_2xgrid(-extra_movey))
-                        interdigitado << straight_route(
+                        placement << straight_route(
                             pdk, port_ruteo_top, port_ruteo_bot
                         )
-                        interdigitado.add_ports(
+                        placement.add_ports(
                             middle_port[-1].get_ports_list(),
                             prefix="middle_"
                             + str(i)
@@ -2551,7 +2551,7 @@ def interdigitado_cascode_placement_Onchip(
 
                     elif down and k % 2 == 0:
                         # print('placement down')
-                        salidas_row.append(interdigitado << output_port)
+                        salidas_row.append(placement << output_port)
                         reference = port_reference_bottom
                         xmove = port_reference_bottom.center[0]
                         salidas_row[-1].movex(pdk.snap_to_2xgrid(round(xmove, 2)))
@@ -2573,7 +2573,7 @@ def interdigitado_cascode_placement_Onchip(
                         salidas_row[-1].movey(pdk.snap_to_2xgrid(round(ymove, 2)))
                         output_port_name = "e2" if output == "metal" else "top_met_S"
                         # print(salidas_row[-1].get_ports_list())
-                        route = interdigitado << straight_route(
+                        route = placement << straight_route(
                             pdk,
                             salidas_row[-1].ports[output_port_name],
                             reference,
@@ -2589,14 +2589,14 @@ def interdigitado_cascode_placement_Onchip(
                             + str(source)
                             + "_"
                         )
-                        interdigitado.add_ports(
+                        placement.add_ports(
                             salidas_row[-1].get_ports_list(), prefix=prefix
                         )
-                        interdigitado.add_ports(route.get_ports_list(), prefix=prefix)
+                        placement.add_ports(route.get_ports_list(), prefix=prefix)
                         source += 1
                     if k == fingers:
                         break
-                    port_reference_top = interdigitado.ports[
+                    port_reference_top = placement.ports[
                         str(i)
                         + str(j)
                         + "_"
@@ -2605,7 +2605,7 @@ def interdigitado_cascode_placement_Onchip(
                         + str(k)
                         + "_rightsd_top_met_N"
                     ]
-                    port_reference_bottom = interdigitado.ports[
+                    port_reference_bottom = placement.ports[
                         str(i)
                         + str(j)
                         + "_"
@@ -2615,7 +2615,7 @@ def interdigitado_cascode_placement_Onchip(
                         + "_rightsd_top_met_S"
                     ]
                     if up:
-                        port_ruteo_top = interdigitado.ports[
+                        port_ruteo_top = placement.ports[
                             str(i)
                             + str(j)
                             + "_"
@@ -2624,10 +2624,10 @@ def interdigitado_cascode_placement_Onchip(
                             + str(k)
                             + "_rightsd_top_met_S"
                         ]
-                        port_gate_top = interdigitado.ports[
+                        port_gate_top = placement.ports[
                             str(i) + str(j) + "_" + str(array[i][j]) + "_gate_E"
                         ]
-                        port_ruteo_bot = interdigitado.ports[
+                        port_ruteo_bot = placement.ports[
                             str(i - 1)
                             + str(j)
                             + "_"
@@ -2645,16 +2645,16 @@ def interdigitado_cascode_placement_Onchip(
     for i in range(max_array + 1):
         port_inicial = [
             name
-            for name in interdigitado.ports
+            for name in placement.ports
             if "middle_" in name
             and "_" + str(i) + "_1_" in name
             and "top_met_E" in name
         ]
         if len(port_inicial) > 1:
-            interdigitado << straight_route(
+            placement << straight_route(
                 pdk,
-                interdigitado.ports[port_inicial[0]],
-                interdigitado.ports[port_inicial[-1]],
+                placement.ports[port_inicial[0]],
+                placement.ports[port_inicial[-1]],
             )
         # print(port_inicial)
 
@@ -2662,21 +2662,21 @@ def interdigitado_cascode_placement_Onchip(
     for i in range(rows):
         if ((i > 0 and i < rows - 1) and with_dummy) or with_dummy == False:
             port_reference_left = (
-                interdigitado.ports[str(i) + "1_" + str(array[1][1]) + "_gate_W"]
+                placement.ports[str(i) + "1_" + str(array[1][1]) + "_gate_W"]
                 if with_dummy
-                else interdigitado.ports[str(i) + "0_" + str(array[0][0]) + "_gate_W"]
+                else placement.ports[str(i) + "0_" + str(array[0][0]) + "_gate_W"]
             )
             port_reference_right = (
-                interdigitado.ports[
+                placement.ports[
                     str(i) + str(cols - 2) + "_" + str(array[i][cols - 2]) + "_gate_E"
                 ]
                 if with_dummy
-                else interdigitado.ports[
+                else placement.ports[
                     str(i) + str(cols - 1) + "_" + str(array[i][cols - 1]) + "_gate_E"
                 ]
             )
-            salidas_gate.append(interdigitado << output_port)
-            salidas_gate.append(interdigitado << output_port)
+            salidas_gate.append(placement << output_port)
+            salidas_gate.append(placement << output_port)
 
             salidas_gate[-1].movey(
                 pdk.snap_to_2xgrid(round(port_reference_left.center[1], 2))
@@ -2708,13 +2708,13 @@ def interdigitado_cascode_placement_Onchip(
             # prefix = 'gate1_' if i==0 else 'gate2_'
             prefix_left = "gate_" + str(i) + "_l_"
             prefix_right = "gate_" + str(i) + "_r_"
-            interdigitado.add_ports(
+            placement.add_ports(
                 salidas_gate[-1].get_ports_list(), prefix=prefix_left
             )
-            interdigitado.add_ports(
+            placement.add_ports(
                 salidas_gate[-2].get_ports_list(), prefix=prefix_right
             )
-            interdigitado = rename_ports_by_orientation(interdigitado)
+            placement = rename_ports_by_orientation(placement)
             ports_gate = (
                 ["gate_" + str(i) + "_l_E", "gate_" + str(i) + "_r_W"]
                 if output == "metal"
@@ -2723,10 +2723,10 @@ def interdigitado_cascode_placement_Onchip(
                     "gate_" + str(i) + "_r_bottom_met_W",
                 ]
             )
-            interdigitado << straight_route(
+            placement << straight_route(
                 pdk,
-                interdigitado.ports[ports_gate[0]],
-                interdigitado.ports[ports_gate[1]],
+                placement.ports[ports_gate[0]],
+                placement.ports[ports_gate[1]],
                 glayer1="met2",
                 glayer2="met2",
             )
@@ -2747,28 +2747,28 @@ def interdigitado_cascode_placement_Onchip(
         for transistor in positions:
             if transistor != 0:
                 if output == "via":
-                    firts_port_drain = interdigitado.ports[
+                    firts_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_bottom_met_W"
                     ]
-                    last_port_drain = interdigitado.ports[
+                    last_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][1])
                         + "_"
                         + str(array_busqueda[positions[transistor][1]])
                         + "_0_bottom_met_E"
                     ]
-                    firts_port_source = interdigitado.ports[
+                    firts_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_bottom_met_W"
                     ]
-                    last_port_source = interdigitado.ports[
+                    last_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][1])
                         + "_"
@@ -2776,28 +2776,28 @@ def interdigitado_cascode_placement_Onchip(
                         + "_0_bottom_met_E"
                     ]
                 else:
-                    firts_port_drain = interdigitado.ports[
+                    firts_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_e1"
                     ]
-                    last_port_drain = interdigitado.ports[
+                    last_port_drain = placement.ports[
                         "drain_"
                         + str(positions[transistor][1])
                         + "_"
                         + str(array_busqueda[positions[transistor][1]])
                         + "_0_e3"
                     ]
-                    firts_port_source = interdigitado.ports[
+                    firts_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][0])
                         + "_"
                         + str(array_busqueda[positions[transistor][0]])
                         + "_0_e1"
                     ]
-                    last_port_source = interdigitado.ports[
+                    last_port_source = placement.ports[
                         "source_"
                         + str(positions[transistor][1])
                         + "_"
@@ -2806,7 +2806,7 @@ def interdigitado_cascode_placement_Onchip(
                     ]
                 # route ports
                 routes.append(
-                    interdigitado
+                    placement
                     << straight_route(
                         pdk,
                         firts_port_drain,
@@ -2815,7 +2815,7 @@ def interdigitado_cascode_placement_Onchip(
                     )
                 )
                 routes.append(
-                    interdigitado
+                    placement
                     << straight_route(
                         pdk,
                         firts_port_source,
@@ -2824,10 +2824,10 @@ def interdigitado_cascode_placement_Onchip(
                     )
                 )
                 # save ports
-                interdigitado.add_ports(
+                placement.add_ports(
                     routes[-2].ports, prefix="route_drain_" + str(transistor) + "_"
                 )
-                interdigitado.add_ports(
+                placement.add_ports(
                     routes[-1].ports, prefix="route_source_" + str(transistor) + "_"
                 )
                 ports_routed.append("route_drain_" + str(transistor) + "_route_")
@@ -2837,13 +2837,13 @@ def interdigitado_cascode_placement_Onchip(
 
     # Save ports
     component = Component()
-    component << interdigitado
-    all_ports = interdigitado.ports
+    component << placement
+    all_ports = placement.ports
 
     ports = list()
 
     if with_tie:
-        buscar = [
+        targets = [
             "tie_N_top_met_W",
             "tie_N_top_met_N",
             "tie_N_top_met_E",
@@ -2862,16 +2862,16 @@ def interdigitado_cascode_placement_Onchip(
             "tie_W_top_met_S",
         ]
         selected_ports = dict()
-        for busqueda in buscar:
+        for search_targets in targets:
             new_port = {
                 name: port
                 for name, port in all_ports.items()
-                if busqueda in name and "row" not in name
+                if search_targets in name and "row" not in name
             }
             selected_ports.update(new_port)
         for name, port in selected_ports.items():
-            posicion = {"N": "up", "S": "down", "E": "right", "W": "left"}
-            new_name = "bulk_" + posicion[name[4]] + "_" + name[-1]
+            side_names = {"N": "up", "S": "down", "E": "right", "W": "left"}
+            new_name = "bulk_" + side_names[name[4]] + "_" + name[-1]
             component.add_port(
                 new_name,
                 port.center,
@@ -3032,12 +3032,12 @@ def interdigitado_cascode_placement_Onchip(
 
     if routed:
         for i in range(len(ports_routed)):
-            filtrar_puertos(
-                interdigitado, component, ports_routed[i], name_ports_routed[i]
+            filter_ports(
+                placement, component, ports_routed[i], name_ports_routed[i]
             )
 
     for i in range(len(ports)):
-        filtrar_puertos(interdigitado, component, ports[i], name[i], signal=False)
+        filter_ports(placement, component, ports[i], name[i], signal=False)
     # port name format
     # source/drain + position + type transistor + output number(if there are more than one finger)
     # gate + position + l/r
@@ -3046,7 +3046,7 @@ def interdigitado_cascode_placement_Onchip(
     return component_snap_to_grid(component)  # return interdigitado
 
 
-def create_tapring_onchip(
+def create_tapring(
     pdk: MappedPDK,
     enclosed_rectangle=(2.0, 4.0),
     sdlayer: str = "p+s/d",
@@ -3536,8 +3536,8 @@ def layer_pin_and_label(pdk: MappedPDK, metal: str, label_or_pin: str):
     return layer
 
 
-def pin_label_creation(
-    pdk: MappedPDK, port, label, met, componente, signal: bool = False
+def create_pin_label(
+    pdk: MappedPDK, port, label, met, component, signal: bool = False
 ):
     """pin and/or label creator
     creates the pin layer (only in sky130) and/or label in a port
@@ -3551,14 +3551,14 @@ def pin_label_creation(
     """
     # Port width in x and y. The pin square is sized from the port itself so
     # it always lands inside the metal it is meant to mark.
-    x_size = componente.ports[port + "_N"].width
-    y_size = componente.ports[port + "_W"].width
+    x_size = component.ports[port + "_N"].width
+    y_size = component.ports[port + "_W"].width
     label_met = layer_pin_and_label(pdk, met, "label")
     pin_met = layer_pin_and_label(pdk, met, "pin")
     # Centre of the port, taken from the N and E edges.
     pos = [
-        componente.ports[port + "_N"].center[0],
-        componente.ports[port + "_E"].center[1],
+        component.ports[port + "_N"].center[0],
+        component.ports[port + "_E"].center[1],
     ]
     # Lower-left corner of the pin rectangle.
     center = [pos[0] - y_size / 2, pos[1] - y_size / 2]
@@ -3567,25 +3567,25 @@ def pin_label_creation(
     if pdk is sky130:
         pin_rectangle = rectangle(size=(y_size, y_size), layer=pin_met)
         # Place the pin shape and align it to the port centre.
-        pin_t = componente << pin_rectangle
+        pin_t = component << pin_rectangle
         pl = pin_t.bbox
         offset = -pl[0]
         pin_t.move(destination=offset)
         # Move it to the position computed above.
         pin_t.movey(center[1]).movex(center[0])
         # Expose the pin shape edges as ports of the parent component.
-        componente.add_ports(pin_t.get_ports_list(), prefix=label + "_")
+        component.add_ports(pin_t.get_ports_list(), prefix=label + "_")
     # The text label is what makes an extractor treat this net as a port of
     # the cell, so it is added on the label purpose of the routing metal.
-    componente.add_label(label, position=(pos[0], pos[1]), layer=label_met)
+    component.add_label(label, position=(pos[0], pos[1]), layer=label_met)
     if signal:
         print(f"Pin {port} and label {label} created on component with metal {met}.")
 
 
-def filtrar_puertos(
+def filter_ports(
     componente_original,
     componente_filtrado,
-    filtro,
+    prefix,
     port_name: Optional[str] = None,
     signal: bool = False,
 ):
@@ -3599,12 +3599,12 @@ def filtrar_puertos(
     signal = flag to print filtered port in the console
     """
     if port_name is None:
-        port_name = filtro
+        port_name = prefix
     all_ports = componente_original.ports
-    buscar_w = filtro + "W"
-    buscar_e = filtro + "E"
-    buscar_n = filtro + "N"
-    buscar_s = filtro + "S"
+    buscar_w = prefix + "W"
+    buscar_e = prefix + "E"
+    buscar_n = prefix + "N"
+    buscar_s = prefix + "S"
     if buscar_w not in all_ports:
         raise ValueError(f"Port not found")
     selected_ports = {
@@ -3647,8 +3647,8 @@ def center_component_with_ports(pdk, component: Component) -> Component:
     return centered
 
 
-def Boundary_layer(pdk: MappedPDK, componente=Component(), layer=(235, 4)) -> Component:
-    """Boundary_layer
+def add_boundary_layer(pdk: MappedPDK, component=Component(), layer=(235, 4)) -> Component:
+    """add_boundary_layer
     Function that creates the boundary layer
     args:
     pdk = pdk to use
@@ -3659,15 +3659,15 @@ def Boundary_layer(pdk: MappedPDK, componente=Component(), layer=(235, 4)) -> Co
         layer = (235, 4)
     elif pdk is gf180:
         layer = (0, 0)
-    dimension = evaluate_bbox(componente)
+    dimension = evaluate_bbox(component)
     rectangle_boundary = rectangle(
         (dimension[0], dimension[1]), layer=layer, centered=True
     )
-    rect_ref = componente << rectangle_boundary
+    rect_ref = component << rectangle_boundary
     return rect_ref
 
 
-def power_rails_placement(
+def place_power_rails(
     pdk,
     component: Component,
     width: float,
@@ -3743,7 +3743,7 @@ def power_rails_placement(
 
     n_rectangles = n * 2 + 1
     space = separation + width
-    carril = list()
+    rails = list()
     rail_list = list()
     prefix_list = list()
     # Ports still free on each rail, tracked so that several routes can share
@@ -3755,13 +3755,13 @@ def power_rails_placement(
     Available_space["VDD"] = []
     added_prefix = []
     for i in range(n_rectangles):
-        carril.append(component << rectangle_ref)
+        rails.append(component << rectangle_ref)
         if alignment == 1:
-            carril[-1].movex(pdk.snap_to_2xgrid(-size_component[0] / 2 + width / 2))
-            carril[-1].movex(pdk.snap_to_2xgrid(space * i))
+            rails[-1].movex(pdk.snap_to_2xgrid(-size_component[0] / 2 + width / 2))
+            rails[-1].movex(pdk.snap_to_2xgrid(space * i))
         else:
-            carril[-1].movey(pdk.snap_to_2xgrid(-size_component[1] / 2 + width / 2))
-            carril[-1].movey(pdk.snap_to_2xgrid(space * i))
+            rails[-1].movey(pdk.snap_to_2xgrid(-size_component[1] / 2 + width / 2))
+            rails[-1].movey(pdk.snap_to_2xgrid(space * i))
 
         prefijo = None
         if specific_rail != None:
@@ -3782,17 +3782,17 @@ def power_rails_placement(
                 rail_list.append("VDD")
         prefix_list.append(prefijo)
         temporal_name_save = Component()
-        temporal_name_save.add_ports(carril[-1].ports, prefix=prefijo)
+        temporal_name_save.add_ports(rails[-1].ports, prefix=prefijo)
         temporal_name_save = rename_ports_by_orientation(temporal_name_save)
         if ports:
             component.add_ports(temporal_name_save.ports)
         temporal_component.add_ports(temporal_name_save.ports)
         if alignment == 1 and label and prefijo_label not in added_prefix:
-            pin_label_creation(pdk, prefijo[0:-1], prefijo_label, "met5", component)
+            create_pin_label(pdk, prefijo[0:-1], prefijo_label, "met5", component)
             added_prefix.append(prefijo_label)
 
         elif alignment == 0 and label and prefijo_label not in added_prefix:
-            pin_label_creation(pdk, prefijo[0:-1], prefijo_label, "met4", component)
+            create_pin_label(pdk, prefijo[0:-1], prefijo_label, "met4", component)
             added_prefix.append(prefijo_label)
 
     # ports = [
