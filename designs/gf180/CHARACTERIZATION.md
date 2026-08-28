@@ -270,15 +270,17 @@ itself; running three concurrently starves them and none finishes.
 | **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | 74.55 / 76.73 / 78.23 ✅ | 48.34 / 51.45 / 53.45 ⚠️ (−1.66°) | 67.04 / 69.71 / 72.05 ⚠️ (−2.96°) |
 | **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | 20.64 / 21.69 / 22.59 ✅ | 12.31 / 13.83 / 14.69 ✅ | 17.99 / 19.40 / 20.84 ✅ |
 | **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.94 / 1.72 / 8.12 ✅ | 0.009 / 0.017 / 0.077 ✅ |
-| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | 11.0 / 22.3 / 53.1 ✅ | 237.7 / 449.8 / 842.2 ✅ | _pending_ |
-| **Vout** (V) | 0.900 ✅ | 0.900 ✅ | 1.650 ✅ | _pending_ |
-| **Output swing** (V) | 0.995 / 1.262 / 1.549 ⚠️ (−0.5 %) | 1.307 / 1.536 / 1.754 ✅ | 1.756 / 2.386 / 2.987 ✅ | _pending_ |
+| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | 11.0 / 22.3 / 53.1 ✅ | 237.7 / 449.8 / 842.2 ✅ | 55.5 / 106.5 / 205.1 — |
+| **Vout** (V) | 0.900 ✅ | 0.900 ✅ | 1.650 ✅ | 1.650 ✅ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ⚠️ (−0.5 %) | 1.307 / 1.536 / 1.754 ✅ | 1.756 / 2.386 / 2.987 ✅ | 2.216 / 2.703 / 3.166 — |
 | **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
-> v4 has not been re-run since its full parameter set was added, so its DC and
-> swing columns are still empty; its AC figures are current.
+> Post-layout is now complete for all four variants. v2 is the only one that
+> meets every target with no warnings.
 >
-> v2 is the only variant that meets every target post-layout, with no warnings.
+> v4 was re-run after its full parameter set was added; its AC figures came out
+> identical to the earlier run, which confirms the datasheet change disturbed
+> nothing.
 
 ### 5.5 What the layout costs
 
