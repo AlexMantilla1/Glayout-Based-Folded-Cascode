@@ -265,18 +265,20 @@ itself; running three concurrently starves them and none finishes.
 
 | Parameter | v1 (1.8 V) | v2 (1.8 V) | v3 (3.3 V) | v4 (3.3 V) |
 | :--- | ---: | ---: | ---: | ---: |
-| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | _pending_ | 74.18 / 87.10 / 89.75 ✅ | 91.50 / 103.75 / 104.95 ✅ |
-| **UGB** | 9.92 / 20.53 / 47.08 MHz ⚠️ (−0.8 %) | _pending_ | 20.88 / 32.85 / 58.57 MHz ✅ | 1377.2 / 2509.0 / 4626.2 kHz ✅ |
-| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | _pending_ | 48.34 / 51.45 / 53.45 ⚠️ (−1.66°) | 67.04 / 69.71 / 72.05 ⚠️ (−2.96°) |
-| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | _pending_ | 12.31 / 13.83 / 14.69 ✅ | 17.99 / 19.40 / 20.84 ✅ |
-| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | _pending_ | 0.94 / 1.72 / 8.12 ✅ | 0.009 / 0.017 / 0.077 ✅ |
-| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | _pending_ | 237.7 / 449.8 / 842.2 ✅ | _pending_ |
-| **Vout** (V) | 0.900 ✅ | _pending_ | 1.650 ✅ | _pending_ |
-| **Output swing** (V) | 0.995 / 1.262 / 1.549 ⚠️ (−0.5 %) | _pending_ | 1.756 / 2.386 / 2.987 ✅ | _pending_ |
+| **A0** (dB) | 75.92 / 80.68 / 82.82 ✅ | 97.27 / 100.96 / 103.59 ✅ | 74.18 / 87.10 / 89.75 ✅ | 91.50 / 103.75 / 104.95 ✅ |
+| **UGB** | 9.92 / 20.53 / 47.08 MHz ⚠️ (−0.8 %) | 126.9 / 254.1 / 582.0 kHz ✅ | 20.88 / 32.85 / 58.57 MHz ✅ | 1377.2 / 2509.0 / 4626.2 kHz ✅ |
+| **PM** (°) | 55.14 / 57.78 / 61.48 ✅ | 74.55 / 76.73 / 78.23 ✅ | 48.34 / 51.45 / 53.45 ⚠️ (−1.66°) | 67.04 / 69.71 / 72.05 ⚠️ (−2.96°) |
+| **GM** (dB) | 12.90 / 14.59 / 15.79 ✅ | 20.64 / 21.69 / 22.59 ✅ | 12.31 / 13.83 / 14.69 ✅ | 17.99 / 19.40 / 20.84 ✅ |
+| **BW** (kHz) | 1.22 / 2.17 / 4.70 ✅ | 0.002 / 0.003 / 0.004 ✅ | 0.94 / 1.72 / 8.12 ✅ | 0.009 / 0.017 / 0.077 ✅ |
+| **Power** (µW) | 92.6 / 191.4 / 453.2 ✅ | 11.0 / 22.3 / 53.1 ✅ | 237.7 / 449.8 / 842.2 ✅ | _pending_ |
+| **Vout** (V) | 0.900 ✅ | 0.900 ✅ | 1.650 ✅ | _pending_ |
+| **Output swing** (V) | 0.995 / 1.262 / 1.549 ⚠️ (−0.5 %) | 1.307 / 1.536 / 1.754 ✅ | 1.756 / 2.386 / 2.987 ✅ | _pending_ |
 | **Acm** (dB) | **TBM** | **TBM** | **TBM** | **TBM** |
 
-> v2 has not completed post-layout, and v4 has not been re-run since its full
-> parameter set was added, so its DC and swing columns are still empty.
+> v4 has not been re-run since its full parameter set was added, so its DC and
+> swing columns are still empty; its AC figures are current.
+>
+> v2 is the only variant that meets every target post-layout, with no warnings.
 
 ### 5.5 What the layout costs
 
@@ -288,7 +290,6 @@ not.
 | A0 | 75.90 dB | 75.92 dB | ≈ 0 |
 | Power (typ) | 192.5 µW | 191.4 µW | ≈ 0 |
 | Output swing | 0.996 V | 0.995 V | ≈ 0 |
-| Acm | −49.87 dB | −49.86 dB | ≈ 0 |
 | **UGB** | 11.15 MHz | **9.92 MHz** | **−11 %** |
 | **PM** | 72.12° | **55.14°** | **−17°** |
 | GM | 14.90 dB | 12.90 dB | −2.0 dB |
@@ -330,17 +331,27 @@ target by 1.66°**, while still clearing UGB at 20.88 MHz against 20 MHz.
 
 **Phase-margin loss across the variants.**
 
+Sorted by bandwidth rather than by variant number.
+
 | | UGB typ, schematic | PM worst, schematic | PM worst, post-layout | Change | Target | Verdict |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| v2 | 260 kHz | 82.70° | 74.55° | −8.2° | 70° | ✅ clears by 4.55° |
 | v4 | 2.65 MHz | 83.44° | 67.04° | −16.4° | 70° | ⚠️ short by 2.96° |
 | v1 | 23.09 MHz | 72.12° | 55.14° | −17.0° | 50° | ✅ clears by 5.14° |
 | v3 | 39.91 MHz | 76.40° | 48.34° | −28.1° | 50° | ⚠️ short by 1.66° |
 
-v3, the fastest variant, clearly pays the most. Beyond that the relationship is
-not a simple function of speed: v1 and v4 lose almost the same amount despite
-differing by a factor of ten in bandwidth, so the loss depends on how each
-layout is routed and loaded, not on bandwidth alone. Predicting it from one
-variant would have been wrong.
+The loss grows with bandwidth across the whole set: 8° at 260 kHz, 16° at
+2.65 MHz, 17° at 23 MHz and 28° at 40 MHz. That is the expected shape — a faster
+loop crosses unity gain closer to where the parasitic poles sit, so the same
+added capacitance costs more phase there.
+
+An earlier version of this section, written when only v1, v3 and v4 had been
+run, concluded that the relationship was not a simple function of speed, on the
+grounds that v1 and v4 give up almost the same amount despite differing tenfold
+in bandwidth. v2 fills in the slow end and the trend is clear enough that the
+earlier reading does not hold. The v1 and v4 pair is still worth noting as the
+flat part of the curve, but it was a poor basis for a general claim from three
+points.
 
 That is the argument for characterizing every variant post-layout rather than
 extrapolating. A schematic-level comparison ranks v3 as more comfortable than v1
