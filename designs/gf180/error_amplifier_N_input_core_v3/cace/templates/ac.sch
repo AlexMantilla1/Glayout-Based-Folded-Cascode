@@ -162,4 +162,4 @@ print A0 UGB PM GM BW
 echo $&A0 $&UGB $&PM $&GM $&BW > CACE\{simpath\}/CACE\{filename\}_CACE\{N\}.data
 .endc
 "}
-C {xschem/error_amplifier_N_input_core_v3.sym} 590 -640 0 0 {name=x1}
+C {error_amplifier_N_input_core_v3.sym} 590 -640 0 0 {name=x1}

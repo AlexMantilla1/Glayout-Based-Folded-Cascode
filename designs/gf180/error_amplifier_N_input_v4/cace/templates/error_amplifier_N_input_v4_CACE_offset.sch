@@ -87,7 +87,7 @@ C {lab_pin.sym} 790 -150 2 1 {name=p9 sig_type=std_logic lab=VSS}
 C {lab_pin.sym} 690 -250 2 1 {name=p10 sig_type=std_logic lab=Vref}
 C {capa.sym} 960 -170 0 0 {name=C1
 m=1
-value=2p
+value=5p
 footprint=1206
 device="ceramic capacitor"}
 C {lab_pin.sym} 960 -60 2 1 {name=p2 sig_type=std_logic lab=VSS}
@@ -98,4 +98,4 @@ C {vcvs.sym} 840 -460 0 1 {name=E1 value=1}
 C {devices/gnd.sym} 840 -400 0 0 {name=l11 lab=GND}
 C {devices/lab_wire.sym} 840 -510 0 0 {name=p19 sig_type=std_logic lab=Vz}
 C {lab_pin.sym} 690 -340 2 1 {name=p5 sig_type=std_logic lab=Vn}
-C {xschem/error_amplifier_N_input_v4.sym} 810 -270 0 0 {name=x1}
+C {error_amplifier_N_input_v4.sym} 810 -270 0 0 {name=x1}

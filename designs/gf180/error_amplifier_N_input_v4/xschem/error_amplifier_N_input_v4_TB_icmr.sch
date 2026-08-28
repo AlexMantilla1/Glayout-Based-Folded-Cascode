@@ -290,7 +290,7 @@ C {lab_pin.sym} 850 -170 2 1 {name=p9 sig_type=std_logic lab=VSS}
 C {lab_pin.sym} 600 -270 2 1 {name=p10 sig_type=std_logic lab=Vin}
 C {capa.sym} 1170 -190 0 0 {name=C1
 m=1
-value=1p
+value=5p
 footprint=1206
 device="ceramic capacitor"}
 C {lab_pin.sym} 1170 -80 2 1 {name=p1 sig_type=std_logic lab=VSS}
