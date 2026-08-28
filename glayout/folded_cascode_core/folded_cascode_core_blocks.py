@@ -1,3 +1,48 @@
+"""Second-order primitives for the folded-cascode OTA.
+
+This module sits between the placement helpers in custom_utils and the block
+generators. Each function here takes a device descriptor plus a placement matrix,
+hands them to a matrix placer, and wires the result into a recognisable analog
+building block -- a mirror, a cascode branch, an input pair -- exposing ports
+named after circuit nodes rather than after transistor terminals. Everything
+above this layer therefore talks about VOUT and VBIAS instead of A_drain_E.
+
+Common arguments
+----------------
+pdk           MappedPDK in use; gf180mcuD throughout this project.
+devices_info  One device descriptor, or a list of them for the composite blocks.
+              See designs_data for the keys.
+matrix/array  Placement matrix. 0 marks a dummy site, 1, 2, ... select a device.
+with_pin      Legacy flag, see the note below.
+with_b_effect Keep the bulk separate from the source instead of tying them
+              together, for stacked devices whose source does not sit at the
+              well potential.
+true_size     Also export the "_T_Hor_" and "_T_Ver_" ports. These carry the real
+              extent of the source and drain metal rather than a nominal point,
+              which is what power_rails_placement needs in order to drop a supply
+              rail without shorting into the routing underneath. Every block used
+              by the OTA is instantiated with true_size enabled.
+
+Port naming
+-----------
+Each block renames the terminal ports of its placement into circuit nodes, and
+every port exists in four orientations with the suffixes _N, _S, _E and _W. A
+caller asks for a prefix (VOUT_) and gets all four edges.
+
+Note on with_pin
+----------------
+The `with_pin == 1` branches are unreachable: every caller in this project passes
+0. They are also broken -- they call pin_label_creation() without its leading pdk
+argument, which would raise TypeError. Labels are added by the block generators
+and by the top level instead, where the net names of the surrounding hierarchy
+are known. Left in place rather than deleted, since the intent may still be
+wanted, but it needs the missing argument before it can be switched on.
+
+Note on moscap
+--------------
+moscap() is defined here but no generator instantiates it.
+"""
+
 # Numerical functions
 from decimal import Decimal
 from typing import Literal, Optional, Union
@@ -50,15 +95,21 @@ from gdsfactory.functions import transformed
 ### Mirror primitive ###
 
 def mirror(pdk: MappedPDK, devices_info, matrix, with_pin: int = 0) -> Component:
-    mirror = Component()
-    """"
-    pdk = pdk to use
-    devices_info = the devices to place, usually formed as an array with all the information
-    matrix = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
+    """Current mirror built on a two-device common-centroid placement.
 
-    Mirror primitive, can be used in its NMOS version or PMOS 
+    Device A is diode-connected and takes the reference current; device B mirrors
+    it. The gate of A is tied to its own drain, the two sources are shorted, and
+    both bulks are strapped down to the source rail in met3, so the body effect is
+    left uncompensated -- acceptable because both devices share a well held at the
+    source potential.
+
+    Ports
+        V_REF   Drain of A: reference current in, and the diode node.
+        V_OUT   Drain of B: mirrored current out.
+        VS      Common source.
+        VB      Common gate.
     """
+    mirror = Component()
     # Matrix placement
 
     config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
@@ -91,6 +142,9 @@ def mirror(pdk: MappedPDK, devices_info, matrix, with_pin: int = 0) -> Component
 
     ## External o Internal device
 
+    # NOTE: unreachable -- every caller passes with_pin=0, and the
+    # pin_label_creation() calls below are missing their leading pdk
+    # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
         # Pin creation
         pin_label_creation('A_drain', 'V_REF', 'met3', mirror)
@@ -113,17 +167,19 @@ def mirror(pdk: MappedPDK, devices_info, matrix, with_pin: int = 0) -> Component
 ### Single transistor primitive ###
 
 def transistor(pdk, devices_info, matrix, with_pin: int = 0, with_b_effect: int = 0, true_size: int = 0) -> Component:
-    transistor = Component()
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    matrix = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
-    with_b_effect = Allows to have or not to have a bulk port
-    true_size = saves extra ports to rail function, these ports include all the metal to add vias
+    """Single device, with the bulk optionally isolated from the source.
 
-    Transistor primitive, can be used in its NMOS version or PMOS, it already neglects the body effect
+    Set with_b_effect when the device is stacked and its source does not sit at
+    the well potential: the bulk is then brought out on its own instead of being
+    strapped to the source, so the Vsb-dependent threshold shift is visible to the
+    surrounding circuit rather than hidden by a local short.
+
+    Ports
+        VD, VG, VS      Drain, gate and source.
+        VBC_D, VBC_U    Bulk contacts on the lower and upper edge of the tap ring.
+        VD_T_*, VS_T_*  True-size metal extents (see the module docstring).
     """
+    transistor = Component()
     #Matrix placement
 
     config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
@@ -153,6 +209,9 @@ def transistor(pdk, devices_info, matrix, with_pin: int = 0, with_b_effect: int 
 
         ## External o Internal device
 
+        # NOTE: unreachable -- every caller passes with_pin=0, and the
+        # pin_label_creation() calls below are missing their leading pdk
+        # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             
             #Pin creation
@@ -180,6 +239,9 @@ def transistor(pdk, devices_info, matrix, with_pin: int = 0, with_b_effect: int 
             filtrar_puertos(transistor, component, 'A_source_T_Ver_L_', 'VS_T_Ver_L_')
 
     if with_b_effect == 1:
+        # NOTE: unreachable -- every caller passes with_pin=0, and the
+        # pin_label_creation() calls below are missing their leading pdk
+        # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
 
         ## External o Internal device
@@ -213,15 +275,16 @@ def transistor(pdk, devices_info, matrix, with_pin: int = 0, with_b_effect: int 
 ### Single transistor diode primitive ###
 
 def diode(pdk, devices_info, matrix, with_pin: int = 0) -> Component:
-    diode = Component()
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    matrix = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
+    """Diode-connected device: gate shorted to its own drain.
 
-    Diode primitive, can be used in its NMOS version or PMOS
+    Used as a standalone reference leg where the mirror devices themselves have to
+    stay untouched.
+
+    Ports
+        VD  Drain and gate, i.e. the diode node.
+        VS  Source.
     """
+    diode = Component()
     #Matrix placement
 
     config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],
@@ -244,6 +307,9 @@ def diode(pdk, devices_info, matrix, with_pin: int = 0) -> Component:
     # Bulk routing (Neglecting Body Effect)
     route_bulk_1 = diode << straight_route(pdk, matrix.ports['A_source_N'], matrix.ports['bulk_down_S'], glayer1='met3', glayer2='met3')
 
+    # NOTE: unreachable -- every caller passes with_pin=0, and the
+    # pin_label_creation() calls below are missing their leading pdk
+    # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
         #Pin creation
         pin_label_creation('A_drain', 'VD', 'met3', diode)
@@ -261,15 +327,19 @@ def diode(pdk, devices_info, matrix, with_pin: int = 0) -> Component:
 ### Current source primitive ###
 
 def current_source(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: int = 0, true_size:int = 0) -> Component:
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    matrix = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
-    with_b_effect = Allows to have or not to have a bulk port
-    true_size = saves extra ports to rail function, these ports include all the metal to add vias
+    """Two-device current source with both gates brought out.
 
-    Current source primitive, can be used in its NMOS version or PMOS
+    The difference from mirror() is that neither device is diode-connected here:
+    both gates are exposed so the bias can be generated elsewhere. That is what a
+    cascode branch needs, since the cascode gate sits at a different potential
+    from the mirror gate.
+
+    Ports
+        VBIAS, VBIAS2   Gates of A and B.
+        VS1, VS2        Sources of A and B.
+        VD1, VD2        Drains of A and B.
+        bulk_up/down    Tap ring contacts.
+        *_T_Hor_/_Ver_  True-size metal extents (see the module docstring).
     """
     current_source = Component()
 
@@ -308,6 +378,9 @@ def current_source(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: in
 
         ## External o Internal device
 
+        # NOTE: unreachable -- every caller passes with_pin=0, and the
+        # pin_label_creation() calls below are missing their leading pdk
+        # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
             pin_label_creation('A_gate', 'VBIAS', 'met3', current_source)
@@ -350,6 +423,9 @@ def current_source(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: in
 
         ## External o Internal device
 
+        # NOTE: unreachable -- every caller passes with_pin=0, and the
+        # pin_label_creation() calls below are missing their leading pdk
+        # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
             pin_label_creation('A_gate', 'VBIAS', 'met3', current_source)
@@ -394,14 +470,18 @@ def current_source(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: in
 ### Differential pair ###
 
 def differential_pair(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect: int = 0) -> Component:
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    matrix = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
-    with_b_effect = Allows to have or not to have a bulk port
+    """Input differential pair.
 
-    Differential pair primitive, can be used in its NMOS version or PMOS
+    The two halves are interleaved by the placement matrix so that a linear
+    gradient across the die affects both devices equally; this is the block where
+    that matters most, since any residual mismatch here appears directly as input
+    offset voltage.
+
+    Ports
+        VGP, VGN        Gates: non-inverting and inverting input.
+        VS              Common source, i.e. the tail node.
+        VD1, VD2        Drains.
+        VBC_D, VBC_U    Bulk contacts.
     """
     differential_pair = Component()
 
@@ -438,6 +518,9 @@ def differential_pair(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect:
 
         ## External o Internal device
 
+        # NOTE: unreachable -- every caller passes with_pin=0, and the
+        # pin_label_creation() calls below are missing their leading pdk
+        # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
             pin_label_creation('A_gate', 'VGP', 'met3', differential_pair)
@@ -462,6 +545,9 @@ def differential_pair(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect:
 
         ## External o Internal device
 
+        # NOTE: unreachable -- every caller passes with_pin=0, and the
+        # pin_label_creation() calls below are missing their leading pdk
+        # argument, so this branch would raise TypeError if enabled.
         if with_pin == 1:
             #Pin creation
             pin_label_creation('A_gate', 'VGP', 'met3', differential_pair)
@@ -491,14 +577,22 @@ def differential_pair(pdk,devices_info,matrix, with_pin: int = 0, with_b_effect:
 ### Cascode ###
 
 def Cascode(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> Component:
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    array = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
-    true_size = saves extra ports to rail function, these ports include all the metal to add vias
+    """Cascode branch: two current sources stacked vertically.
 
-    Cascode primitive, can be used in its NMOS version or PMOS
+    CS1 is placed above CS2 and both are mirrored about the horizontal axis, so
+    their source rails end up facing outwards and the supply straps can run along
+    the top and bottom edges of the block instead of crossing it. The drains of
+    the lower pair feed the sources of the upper pair through straight routes, and
+    a c_route ties the drain of CS1 to the gate of CS2 to form the diode
+    reference. The two bulk rings are stitched together with met2/met3 vias placed
+    on whichever half is wider, so the strap clears both outlines.
+
+    Ports
+        VREF        Source rail of the lower pair, i.e. the supply side.
+        VIP, VIN    Drains of the lower pair: the branch inputs.
+        VB1, VB2    Cascode and mirror gate bias.
+        VD1, VOUT   Drains of the upper pair; VOUT is the branch output.
+        *_T_*       True-size metal extents (see the module docstring).
     """
     Cascode = Component()
 
@@ -541,7 +635,8 @@ def Cascode(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> 
 
     ### Source connections ###
 
-    #Route_Ref = Cascode << L_route(pdk, Current_Source_2.ports['VS1_N'], Current_Source_2.ports['VS2_E']) #conexión innecesaria pq ya estan conectados
+    # No route between the two sources of the lower pair: the placement helper
+    # already shorts them inside the block.
 
     ### Bulk connection ###
     if size_CS_2[0]<=size_CS_1[0]:
@@ -568,6 +663,9 @@ def Cascode(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> 
     Cascode << straight_route(pdk, bulk_cs2_der.ports['top_met_N'], bulk_cs1_der.ports['top_met_S'])
     ## External o Internal device
 
+    # NOTE: unreachable -- every caller passes with_pin=0, and the
+    # pin_label_creation() calls below are missing their leading pdk
+    # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
 
         pin_label_creation('CS2_VS1', 'VREF', 'met3', Cascode)
@@ -602,14 +700,23 @@ def Cascode(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> 
 ### Bi current source ###
 
 def Bi_current_source(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> Component:
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    array = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
-    true_size = saves extra ports to rail function, these ports include all the metal to add vias
+    """Two current sources stacked to form the folded branch.
 
-    Bi_current_source primitive, can be used in its NMOS version or PMOS
+    CS1 sits at the bottom and CS2 above it, offset by one met4 spacing plus half
+    of each block. The drains of CS1 feed the sources of CS2, so the pair behaves
+    as one cascoded source, and the bulk rings are stitched the same way as in
+    Cascode().
+
+    Ports
+        VREF        Source rail of CS1, i.e. the supply side.
+        VOUT        Drain of the upper right device: the branch output.
+        VD1         Drain of the upper left device.
+        VCS1_D1     Drain of the lower left device.
+        VCOMM       Drain of the lower right device, the common node shared with
+                    the input pair.
+        VB2, VB2R   Gates of CS1.
+        VB3         Gate of CS2.
+        bulk*_up/down  Tap ring contacts of each half.
     """
     Bi_current_source = Component()
 
@@ -673,6 +780,9 @@ def Bi_current_source(pdk, devices_info, array, with_pin: int = 0, true_size: in
    
     ## External o Internal device
 
+    # NOTE: unreachable -- every caller passes with_pin=0, and the
+    # pin_label_creation() calls below are missing their leading pdk
+    # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
 
         pin_label_creation('CS1_VD2', 'VOUT', 'met3', Bi_current_source)
@@ -714,13 +824,19 @@ def Bi_current_source(pdk, devices_info, array, with_pin: int = 0, true_size: in
 ### Pair bias ###
 
 def Pair_bias(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -> Component:
-    """"
-    pdk = pdk to use
-    devices_info = The devices to place, usually formed as an array with all the information
-    array = A full matrix with the placement organization
-    with_pin = Makes the primitive have pins which don't have any electrical purpose
+    """Input pair sitting on top of its tail current source.
 
-    Pair_bias primitive, can be used in its NMOS version or PMOS
+    P1 is the differential pair and T1 the tail device. Stacking them puts the
+    tail drain directly under the common source node, which keeps that connection
+    short -- worth doing, because any series resistance there degrades the
+    common-mode rejection the pair is built to provide.
+
+    Ports
+        VGP, VGN        Pair inputs.
+        VDP, VDN        Pair drains.
+        VBIAS           Tail gate.
+        VREF            Tail source, i.e. the supply side.
+        P_VBC_D/U       Bulk contacts of the pair.
     """
     Pair_bias = Component()
 
@@ -749,6 +865,9 @@ def Pair_bias(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -
     ###################
     Route_SD = Pair_bias << L_route(pdk, Pair.ports['VS_S'], Tail.ports['VD_E'])    
 
+    # NOTE: unreachable -- every caller passes with_pin=0, and the
+    # pin_label_creation() calls below are missing their leading pdk
+    # argument, so this branch would raise TypeError if enabled.
     if with_pin == 1:
 
         pin_label_creation('P1_VGP', 'VGP', 'met3', Pair_bias)
@@ -783,10 +902,12 @@ def Pair_bias(pdk, devices_info, array, with_pin: int = 0, true_size: int = 0) -
 ### MOSCAP ###
 
 def moscap(pdk,devices_info, matrix):
-    moscap = Component()
-    """"
-    description
+    """MOS capacitor: a device with drain and source shorted together.
+
+    Not instantiated by any generator in this project; kept for compensation
+    experiments on the Vcomn node.
     """
+    moscap = Component()
 
     #Matrix placement
     config = macro_two_transistor_placement_Onchip(pdk=pdk, deviceA_and_B=devices_info['type'], with_substrate_tap=devices_info['with_substrate_tap'],

@@ -63,7 +63,7 @@ value="
 * Flag unsafe operating conditions (exceeds models' specified limits)
 .option warn=1
 "}
-C {/foss/designs/chipathon_2025/designs/folded_cascode_core/xschem/folded_cascode_core.sym} 710 -500 0 0 {name=x1}
+C {folded_cascode_core/xschem/folded_cascode_core.sym} 710 -500 0 0 {name=x1}
 C {devices/vsource.sym} 100 -190 0 0 {name=V0 value=0 savecurrent=false}
 C {devices/gnd.sym} 100 -120 0 0 {name=l4 lab=GND}
 C {devices/vsource.sym} 180 -190 0 0 {name=V1 value=CACE\{vdd\} savecurrent=false}

@@ -1,3 +1,25 @@
+"""Bias network generator for the folded-cascode OTA.
+
+Builds the M1..M7 reference chain that produces the four bias voltages the core
+needs -- VbiasN1, VbiasN2, VbiasP1, VbiasP2 -- along with the reference node Vref.
+
+    Component_Biasing()   places M1..M6
+    Biasing_generator()   adds the M7 tail above them and spans the power mesh
+    generator_bias()      entry point; takes a design number or a configuration
+
+Layout notes
+------------
+M1..M6 are placed as interdigitated rows. M7 uses the cascode variant of the same
+helper, because its gates sit at a different potential from the devices below and
+therefore cannot share a single gate strap.
+
+Where two devices that route past each other have different channel widths, the
+generator shifts the output port of the narrower one by a fraction of the width
+difference (see the offsetM* values in Component_Biasing). The devices are
+different heights, so their routes leave at different levels; without the shift
+those routes run close enough to violate metal spacing.
+"""
+
 from glayout import MappedPDK, sky130, gf180
 from glayout import nmos, pmos, multiplier, tapring, via_stack, via_array
 
@@ -49,6 +71,8 @@ from custom_utils import (
 )
 
 import gdsfactory as gf
+
+from designs_data import get_design
 
 def Component_Biasing(pdk: MappedPDK,
                         devices_info, 
@@ -156,9 +180,12 @@ def Component_Biasing(pdk: MappedPDK,
     for array in arrays_info:
         indices = {}
         for i, val in enumerate(array[0]):
-            if val not in indices:  # primera vez que aparece
+            # First and last column each device type occupies in the row. The
+            # rail route list addresses source ports by column index, so only
+            # the outermost occurrences are needed to strap a whole group.
+            if val not in indices:
                 indices[val] = [i, i]
-            else:  # actualizar última aparición
+            else:
                 indices[val][1] = i
         index_list.append(indices)
 
@@ -310,11 +337,20 @@ def Component_Biasing(pdk: MappedPDK,
    
     return component
 
-def Biasing_generator(pdk, 
-                      devices_info, 
-                      arrays_info, 
+def Biasing_generator(pdk,
+                      devices_info,
+                      arrays_info,
                       width_route: float = None,
-                      offset_drc: float = 0.0) -> Component:
+                      offset_drc: float = 0.0,
+                      with_rails: bool = True,
+                      with_boundary: bool = True,
+                      with_labels: bool = True) -> Component:
+    """Assemble the bias network (M1..M7) and, optionally, its power mesh.
+
+    with_rails and with_boundary have the same meaning as in OTA_Core: the full
+    OTA spans its own rails across bias and core, so the bias block skips them
+    when embedded, and a rail-free run gives a clean view of the placement.
+    """
 
     # Width configuration
     if width_route == None or width_route == 0:
@@ -335,9 +371,10 @@ def Biasing_generator(pdk,
     for array in arrays_info:
         indices = {}
         for i, val in enumerate(array[0]):
-            if val not in indices:  # primera vez que aparece
+            # See Component_Biasing: first and last column per device type.
+            if val not in indices:
                 indices[val] = [i, i]
-            else:  # actualizar última aparición
+            else:
                 indices[val][1] = i
         index_list.append(indices)
 
@@ -494,7 +531,8 @@ def Biasing_generator(pdk,
     biasing_centered = center_component_with_ports(pdk, biasing_centered)
     rename_ports_by_orientation(biasing_centered)
 
-    boundary = Boundary_layer(pdk, biasing_centered)
+    if with_boundary:
+        Boundary_layer(pdk, biasing_centered)
 
     #Rails
     route_list_hor = [['M1_source_'+str(index_list[0][2][0]+1)+'_2_0_route_','VSS'], ['M2_source_'+str(index_list[1][1][0]+1)+'_1_0_route_', 'VSS']]
@@ -522,40 +560,37 @@ def Biasing_generator(pdk,
         route.append('M7_source_'+str(i+1)+'_'+str(arrays_info[6][0][i])+'_0_route_')
         route.append('VSS')
         route_list_hor.append(route)
-    #route_spec = [['Test', 5], ['Test2',10]]
-    power_rails_placement(pdk = pdk,
-                          component = biasing_centered,
-                          width = 1.2,
-                          alignment = 0,    #0 horizontal
-                          route_list = route_list_hor,
-    #                      specific_rail=route_spec,
-                          label = True,
-                          ports = True)
-    
-    route_list_ver = []
-    ports_VDD = [name for name in biasing_centered.ports if 'VDD' in name and 'W' in name]
-    ports_VSS = [name for name in biasing_centered.ports if 'VSS' in name and 'W' in name]
-    for i in range(len(ports_VDD)):
-        route = []
-        route.append(ports_VDD[i][0:-1])
-        route.append('VDD')
-        route_list_ver.append(route)
-    
-    for i in range(len(ports_VSS)):
-        route = []
-        route.append(ports_VSS[i][0:-1])
-        route.append('VSS')
-        route_list_ver.append(route)
-    rails_route_list = [route_list_hor, route_list_ver]
-    
-    power_rails_placement(pdk = pdk,
-                          component = biasing_centered,
-                          width = 1.2,
-                          alignment = 1,    #0 vertical
-                          route_list = route_list_ver,
-                          label = False,
-                          ports = False)
-    
+    if with_rails:
+        # Horizontal distribution in met4. label/ports are enabled here so the
+        # rails get their VDD/VSS text and expose ports for the vertical pass.
+        power_rails_placement(
+            pdk=pdk,
+            component=biasing_centered,
+            width=1.2,
+            alignment=0,
+            route_list=route_list_hor,
+            label=True,
+            ports=True,
+        )
+
+        # Vertical distribution in met5, tied to the met4 rails just placed.
+        # VDD entries precede VSS ones because power_rails_placement walks the
+        # list in order when assigning each port to a rail.
+        ports_VDD = [n for n in biasing_centered.ports if "VDD" in n and "W" in n]
+        ports_VSS = [n for n in biasing_centered.ports if "VSS" in n and "W" in n]
+        route_list_ver = [[name[:-1], "VDD"] for name in ports_VDD]
+        route_list_ver += [[name[:-1], "VSS"] for name in ports_VSS]
+
+        power_rails_placement(
+            pdk=pdk,
+            component=biasing_centered,
+            width=1.2,
+            alignment=1,
+            route_list=route_list_ver,
+            label=False,
+            ports=False,
+        )
+
     #Save ports
 
     component = Component()
@@ -568,66 +603,91 @@ def Biasing_generator(pdk,
     filtrar_puertos(biasing_centered, component, 'V_BIASP2_', 'VBIASP2_', True)
     for route in route_list_hor:
         filtrar_puertos(biasing_centered, component, route[0])
-    filtrar_puertos(biasing_centered, component, 'VDD_2_', 'VDD_P_')
-    filtrar_puertos(biasing_centered, component, 'VSS_1_', 'VSS_P_')
+    if with_rails:
+        # These two only exist once power_rails_placement has run: they belong
+        # to the met4 rails themselves, not to the device source taps.
+        filtrar_puertos(biasing_centered, component, 'VDD_2_', 'VDD_P_')
+        filtrar_puertos(biasing_centered, component, 'VSS_1_', 'VSS_P_')
 
     # add the pin and label
-    pin_label_creation(pdk, 'VBIASN1', 'VbiasN1', 'met2', component)
-    pin_label_creation(pdk, 'VBIASN2', 'VbiasN2', 'met2', component)
-    pin_label_creation(pdk, 'VREF', 'Vref', 'met2', component)    
-    pin_label_creation(pdk, 'VBIASP1', 'VbiasP1', 'met2', component)
-    pin_label_creation(pdk, 'VBIASP2', 'VbiasP2', 'met2', component)
-    pin_label_creation(pdk, 'VDD_P', 'VDD', 'met4', component)
-    pin_label_creation(pdk, 'VSS_P', 'VSS', 'met4', component)
+    if with_labels:
+        pin_label_creation(pdk, 'VBIASN1', 'VbiasN1', 'met2', component)
+        pin_label_creation(pdk, 'VBIASN2', 'VbiasN2', 'met2', component)
+        pin_label_creation(pdk, 'VREF', 'Vref', 'met2', component)
+        pin_label_creation(pdk, 'VBIASP1', 'VbiasP1', 'met2', component)
+        pin_label_creation(pdk, 'VBIASP2', 'VbiasP2', 'met2', component)
+        if with_rails:
+            pin_label_creation(pdk, 'VDD_P', 'VDD', 'met4', component)
+            pin_label_creation(pdk, 'VSS_P', 'VSS', 'met4', component)
 
     return component_snap_to_grid(component), route_list_hor
 
-def generator_bias():
-    # Information of the transistors
-    array_m1 = [[1,2]]
-    array_m2 = [[1,2]]
-    array_m3 = [[2,1,3]]
-    array_m4 = [[1,2]]
-    array_m5 = [[2,1]]
-    array_m6 = [[1,2,3]]
-    array_m7 = [[3,3,2,2,1,1,1,1,2,2,3,3,3,3,2,2,1,1,1,1,2,2,3,3,3,3,2,2,1,1,1,1,2,2,3,3,3,3,2,2,1,1,1,1,2,2,3,3]]
+def generator_bias(bias_info=None, design=3, name=None, with_rails=True,
+                   with_boundary=True, with_labels=True, write_gds=False,
+                   show=False):
+    """Generate the bias network (M1..M7) for one design variant.
 
-    dum_m1 = (len(array_m1[0])+2)*2 + 2
-    dum_m2 = (len(array_m2[0])+2)*2 + 2
-    dum_m3 = (len(array_m3[0])+2)*2 + 2
-    dum_m4 = (len(array_m4[0])+2)*2 + 2
-    dum_m5 = (len(array_m5[0])+2)*2 + 2
-    dum_m6 = (len(array_m6[0])+2)*2 + 2
-    dum_m7 = (len(array_m7[0])+2)*2 + 4
-    
-    print(f'dummys M1 = {dum_m1}')
-    print(f'dummys M2 = {dum_m2}')
-    print(f'dummys M3 = {dum_m3}')
-    print(f'dummys M4 = {dum_m4}')
-    print(f'dummys M5 = {dum_m5}')
-    print(f'dummys M6 = {dum_m6}')
-    print(f'dummys M7 = {dum_m7}')
+    The arguments mirror generator_core(). bias_info is the "bias" section of a
+    designs_data entry, holding the seven device descriptors and the seven
+    placement matrices.
 
-    devices_info_m1 = {'type':'nfet', 'name':'M1', 'width':1.00, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
-    devices_info_m2 = {'type':'nfet', 'name':'M1', 'width':0.50, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
-    devices_info_m3 = {'type':'pfet', 'name':'M1', 'width':1.00, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
-    devices_info_m4 = {'type':'pfet', 'name':'M1', 'width':1.00, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
-    devices_info_m5 = {'type':'pfet', 'name':'M1', 'width':1.00, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
-    devices_info_m6 = {'type':'nfet', 'name':'M1', 'width':0.50, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
-    devices_info_m7 = {'type':'nfet', 'name':'M1', 'width':2.00, 'length':2, 'width_route_mult':1, 'fingers':1, 'with_substrate_tap':False, 'with_tie':True, 'with_dummy':True, 'lvt':False}
+    Returns the component and the horizontal supply route list, which the full
+    OTA reuses when it spans its own rails across bias and core together.
+    """
+    if bias_info is None:
+        bias_info = get_design(design)["bias"]
 
-    devices_info = [devices_info_m1, devices_info_m2, devices_info_m3, devices_info_m4, devices_info_m5, devices_info_m6, devices_info_m7]
-    arrays_info = [array_m1, array_m2, array_m3, array_m4, array_m5, array_m6, array_m7]
+    devices_info = bias_info["devices"]
+    arrays_info = bias_info["arrays"]
 
-    bias_core, rails_route_list = Biasing_generator(gf180, devices_info, arrays_info, width_route=1, offset_drc = 0.00)
-    # Display the current mirror layout at Klayout:
-    bias_core.name = "error_amplifier_N_input_bias"
-    bias_core.write_gds("error_amplifier_N_input_bias_pcells.gds")
-    bias_core.show()
-    #ports = [name for name in bias_core.ports if 'V' in name]
-    #print(ports)
+    # Number of dummy devices that will surround each transistor, reported so it
+    # can be cross-checked against the schematic. M7 sits at the edge of the
+    # block and takes two extra dummies compared with M1..M6.
+    for index, array in enumerate(arrays_info, start=1):
+        extra = 4 if index == 7 else 2
+        print("dummies M%d = %d" % (index, (len(array[0]) + 2) * 2 + extra))
+
+    bias_core, rails_route_list = Biasing_generator(
+        gf180, devices_info, arrays_info, width_route=1, offset_drc=0.00,
+        with_rails=with_rails, with_boundary=with_boundary,
+        with_labels=with_labels,
+    )
+    if name:
+        bias_core.name = name
+    if write_gds:
+        bias_core.write_gds((name or "error_amplifier_N_input_bias") + "_pcells.gds")
+    if show:
+        bias_core.show()
     return bias_core, rails_route_list
 
+
 if __name__ == "__main__":
-    # If called directly call main function
-    generator_bias()
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Generate the folded-cascode OTA bias network for one design variant."
+    )
+    parser.add_argument("-d", "--design", type=int, default=3, choices=(1, 2, 3, 4),
+                        help="design variant to generate (default: 3)")
+    parser.add_argument("-o", "--name", default=None,
+                        help="cell name and GDS file stem")
+    parser.add_argument("--no-rails", action="store_true",
+                        help="skip the power mesh; gives an unobstructed view of the "
+                             "device placement, which is what the documentation "
+                             "snapshots use")
+    parser.add_argument("--no-boundary", action="store_true",
+                        help="skip the PR boundary rectangle")
+    parser.add_argument("--show", action="store_true",
+                        help="open the result in KLayout (requires the klive plugin)")
+    args = parser.parse_args()
+
+    cell_name = args.name or ("error_amplifier_N_input_bias_v%d" % args.design)
+    generator_bias(
+        design=args.design,
+        name=cell_name,
+        with_rails=not args.no_rails,
+        with_boundary=not args.no_boundary,
+        write_gds=True,
+        show=args.show,
+    )
+    print("wrote %s_pcells.gds (design %d)" % (cell_name, args.design))
